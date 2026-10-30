@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy Domina replay GIFs to ~/Videos/Domina-Replays
+
+# -u with preserved timestamps re-copies a GIF that was caught mid-write once the
+# game finishes it; nothing is ever deleted from the archive.
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/mkdir -p %h/Videos/Domina-Replays
+ExecStart=/usr/bin/find %h/Games/drive_c/users/steamuser/AppData/Roaming/Domina/replay -maxdepth 1 -name *.gif -exec /usr/bin/cp -u --preserve=timestamps -t %h/Videos/Domina-Replays {} +
