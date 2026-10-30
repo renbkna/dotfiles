@@ -1,9 +1,0 @@
-[Unit]
-Description=Watch Domina's replay folder (the game keeps only its latest replay)
-
-[Path]
-PathChanged=%h/Games/drive_c/users/steamuser/AppData/Roaming/Domina/replay
-Unit=domina-replay-archive.service
-
-[Install]
-WantedBy=paths.target
