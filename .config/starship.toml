@@ -1,2 +1,0 @@
-# The 30 ms default ran out scanning ~ and printed a scan warning above the prompt.
-scan_timeout = 100
