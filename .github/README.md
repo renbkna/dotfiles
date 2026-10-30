@@ -8,7 +8,7 @@ Material 3 motion. Editors and terminals use [Tyrian Night](https://github.com/r
 | Hyprland (Lua) | 0.57 | `.config/hypr/` |
 | Noctalia | 5.4 | `.config/noctalia/` |
 | Ghostty | 1.4 | `.config/ghostty/` |
-| fish, Starship, fastfetch, atuin, fzf | fish 4.9 | `.config/fish/`, `.config/fastfetch/`, `.config/atuin/` |
+| fish, Starship, fastfetch, atuin, fzf | fish 4.9 | `.config/fish/`, `.config/starship.toml`, `.config/fastfetch/`, `.config/atuin/` |
 | Qt: qt6ct-kde + Darkly | Darkly 0.5 | `.config/qt6ct/`, `.config/darklyrc` |
 | Icons: Papirus-Dark, folders follow the palette | Papirus 20260801 | `.local/bin/papirus-noctalia-folders` |
 | Packages | | `.config/dotfiles/packages/`, `.local/bin/dotfiles-packages` |
