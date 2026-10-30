@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Cargo build directory cleanup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=cargo-build-clean.service
+
+[Install]
+WantedBy=timers.target

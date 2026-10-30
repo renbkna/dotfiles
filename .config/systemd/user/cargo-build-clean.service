@@ -1,0 +1,8 @@
+[Unit]
+Description=Delete Cargo build directories no workspace will use again
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/cargo-build-clean
+Nice=19
+IOSchedulingClass=idle

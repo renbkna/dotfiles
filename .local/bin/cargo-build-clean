@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Deletes the Cargo build directories no workspace will use again.
+
+~/.cargo/config.toml gives each workspace a build directory of its own under one store
+(`build.build-dir`, keyed by `{workspace-path-hash}`), so removing a workspace or a worktree leaves
+its build directory behind. cargo-build-clean.timer runs this daily: it deletes a build directory
+that no workspace under PROJECTS resolves to (Cargo answers, through `cargo metadata`) once it has
+been unchanged for a day, and any build directory unchanged for IDLE_DAYS. A live workspace's
+next build recompiles its own crates and takes its dependencies from sccache. The day's grace
+keeps a build running in a workspace outside PROJECTS from being cut short; a workspace whose
+manifest Cargo cannot read counts as gone.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+CARGO_CONFIG = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "config.toml"
+TEMPLATE = "{workspace-path-hash}"
+PROJECTS = Path.home() / "Projects"
+# Git internals, build outputs and JavaScript packages: no workspace of the user's, often large.
+SKIPPED = {".git", "target", "node_modules"}
+ORPHAN_GRACE_DAYS = 1
+IDLE_DAYS = 14
+DAY = 86400
+
+
+def store() -> Path:
+    """The directory build.build-dir puts every workspace's build directory under."""
+    with CARGO_CONFIG.open("rb") as file:
+        template = tomllib.load(file)["build"]["build-dir"]
+    root, marker, rest = template.partition(TEMPLATE)
+    if not marker or rest:
+        sys.exit(f"cargo-build-clean: build.build-dir must end in {TEMPLATE}: {template}")
+    return Path(root)
+
+
+def live_build_directories() -> set[Path]:
+    """The build directory of every workspace under PROJECTS, as that workspace's own Cargo
+    resolves it: run from the manifest's directory, so rustup picks the toolchain the workspace
+    pins, and never installing one."""
+    manifests = []
+    for directory, subdirectories, files in os.walk(PROJECTS):
+        subdirectories[:] = [name for name in subdirectories if name not in SKIPPED]
+        if "Cargo.toml" in files:
+            manifests.append(Path(directory) / "Cargo.toml")
+    answered: set[Path] = set()
+    live: set[Path] = set()
+    # Any member's metadata names its whole workspace, so the rest of its members are skipped.
+    for manifest in sorted(manifests):
+        if manifest in answered:
+            continue
+        result = subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+            cwd=manifest.parent,
+            env=os.environ | {"RUSTUP_AUTO_INSTALL": "0"},
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode:
+            reason = next(iter(result.stderr.strip().splitlines()), "no output")
+            print(f"cargo-build-clean: skipped {manifest}: {reason}", file=sys.stderr)
+            continue
+        metadata = json.loads(result.stdout)
+        answered.update(Path(package["manifest_path"]) for package in metadata["packages"])
+        if directory := metadata.get("build_directory"):
+            live.add(Path(directory))
+    return live
+
+
+def last_change(directory: Path) -> float:
+    """When an entry was last added to or removed from the build directory's top four levels,
+    where every build that compiles anything writes (deps/, .fingerprint/<unit>/,
+    incremental/<crate>/<session>)."""
+    newest, level = 0.0, [directory]
+    for _ in range(4):
+        newest = max([newest, *(path.stat().st_mtime for path in level)])
+        level = [
+            child
+            for path in level
+            for child in path.iterdir()
+            if child.is_dir() and not child.is_symlink()
+        ]
+    return newest
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dry-run", action="store_true", help="name what would be deleted")
+    dry_run = parser.parse_args().dry_run
+    root = store()
+    if not root.is_dir():
+        return
+    live = live_build_directories()
+    now = time.time()
+    for directory in sorted(root.glob("*/*")):
+        # Cargo tags every build directory it creates; anything else here is not this tool's.
+        if not (directory / "CACHEDIR.TAG").is_file():
+            continue
+        idle = (now - last_change(directory)) / DAY
+        orphan = directory not in live
+        if (orphan and idle >= ORPHAN_GRACE_DAYS) or idle >= IDLE_DAYS:
+            action = "would delete" if dry_run else "deleted"
+            reason = "no workspace" if orphan else "idle"
+            if not dry_run:
+                shutil.rmtree(directory)
+            print(f"{action} {directory} ({reason}, {idle:.0f} days)")
+    if not dry_run:
+        for prefix in root.iterdir():
+            if prefix.is_dir() and not any(prefix.iterdir()):
+                prefix.rmdir()
+
+
+if __name__ == "__main__":
+    main()
