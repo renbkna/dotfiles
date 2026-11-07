@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily Cargo build directory cleanup
+Description=Hourly Cargo build directory cleanup
 
 [Timer]
-OnCalendar=daily
+OnCalendar=hourly
 Persistent=true
 Unit=cargo-build-clean.service
 

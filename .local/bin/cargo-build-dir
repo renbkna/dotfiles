@@ -19,11 +19,15 @@ when the filesystem refuses a reflink. A copy taken while the main checkout buil
 half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace whose
 manifest is not at the worktree's root is not seeded.
 
-`clean` runs daily from cargo-build-clean.timer. It deletes a build directory that no workspace
-under PROJECTS resolves to once it has been unchanged for a day, and any build directory unchanged
-for IDLE_DAYS. A live workspace's next build recompiles its own crates and takes its dependencies
-from sccache. The day's grace keeps a build running in a workspace outside PROJECTS from being cut
-short; a workspace whose manifest Cargo cannot read counts as gone.
+`clean` runs hourly from cargo-build-clean.timer. It deletes a build directory that no workspace
+under PROJECTS resolves to once it has been unchanged for ORPHAN_GRACE_HOURS, and any build
+directory unchanged for IDLE_DAYS. A live workspace's next build recompiles its own crates and
+takes its dependencies from sccache. The grace keeps a build running in a workspace outside
+PROJECTS from being cut short: a running build writes its directory every few minutes. It is an
+hour, not a day, because each cargo-mutants run builds in temporary copies whose directories are
+orphaned when it ends, often 10 GB or more each; on 7 November 2026 they took the disk's last
+14 GiB of unallocated space within an hour. A workspace whose manifest Cargo cannot read counts
+as gone.
 """
 
 import argparse
@@ -41,8 +45,9 @@ TEMPLATE = "{workspace-path-hash}"
 PROJECTS = Path.home() / "Projects"
 # Git internals, build outputs and JavaScript packages: no workspace of the user's, often large.
 SKIPPED = {".git", "target", "node_modules"}
-ORPHAN_GRACE_DAYS = 1
+ORPHAN_GRACE_HOURS = 1
 IDLE_DAYS = 14
+HOUR = 3600
 DAY = 86400
 NULL_OID = "0" * 40
 # Cargo writes this into every build directory it creates.
@@ -123,14 +128,14 @@ def clean(dry_run: bool) -> None:
         # Anything here Cargo did not create is not this tool's.
         if not (directory / TAG).is_file():
             continue
-        idle = (now - last_change(directory)) / DAY
+        idle = now - last_change(directory)
         orphan = directory not in live
-        if (orphan and idle >= ORPHAN_GRACE_DAYS) or idle >= IDLE_DAYS:
+        if (orphan and idle >= ORPHAN_GRACE_HOURS * HOUR) or idle >= IDLE_DAYS * DAY:
             action = "would delete" if dry_run else "deleted"
             reason = "no workspace" if orphan else "idle"
             if not dry_run:
                 shutil.rmtree(directory)
-            print(f"{action} {directory} ({reason}, {idle:.0f} days)")
+            print(f"{action} {directory} ({reason}, unchanged {idle / HOUR:.1f} hours)")
     if not dry_run:
         for prefix in root.iterdir():
             if prefix.is_dir() and not any(prefix.iterdir()):
