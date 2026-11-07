@@ -5,11 +5,12 @@
 #   - Plymouth boot splash with the bgrt theme (mkinitcpio hook, `splash` on the limine cmdline),
 #     with the boot images rebuilt whenever that configuration changes
 #   - transparent hugepages in madvise mode
+#   - btrfs dynamic and periodic reclaim of empty data chunks on the root filesystem
 #
 #   sudo dotfiles-system     apply what is missing
 #   dotfiles-system --check  report what would change, without root; exits 1 if anything would
 #
-# Revert: delete /etc/tmpfiles.d/thp.conf, remove
+# Revert: delete /etc/tmpfiles.d/thp.conf and /etc/tmpfiles.d/btrfs-reclaim.conf, remove
 # `plymouth` from HOOKS in /etc/mkinitcpio.conf and `splash` from KERNEL_CMDLINE in
 # /etc/default/limine, run limine-mkinitcpio, and enable another display manager.
 set -euo pipefail
@@ -44,6 +45,21 @@ thp_apply() {
 	systemd-tmpfiles --create "$thp_path"
 }
 ensure "transparent hugepages: madvise" thp_set thp_apply
+
+# btrfs hands mostly-empty data chunks back to the unallocated pool by itself, so metadata can
+# always grow; without it the root filesystem had 2 MiB unallocated with 250 GiB free inside
+# data chunks. The kernel keeps about 10 chunks unallocated (fs/btrfs/space-info.c).
+reclaim_path=/etc/tmpfiles.d/btrfs-reclaim.conf
+reclaim_dir=/sys/fs/btrfs/$(findmnt -no UUID /)/allocation/data
+reclaim=$(printf '%s\n' \
+	"w $reclaim_dir/dynamic_reclaim  - - - - 1" \
+	"w $reclaim_dir/periodic_reclaim - - - - 1")
+reclaim_set() { [[ -f $reclaim_path && $(<"$reclaim_path") == "$reclaim" ]]; }
+reclaim_apply() {
+	install -Dm644 /dev/stdin "$reclaim_path" <<<"$reclaim"
+	systemd-tmpfiles --create "$reclaim_path"
+}
+ensure "btrfs root reclaims empty data chunks" reclaim_set reclaim_apply
 
 # Plymouth must start before the root filesystem is mounted, right after systemd or udev.
 hook_set() { grep -Eq '^HOOKS=\(.*\<plymouth\>' /etc/mkinitcpio.conf; }
