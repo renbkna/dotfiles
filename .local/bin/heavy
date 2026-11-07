@@ -1,0 +1,22 @@
+#!/bin/bash
+# heavy <command> [args...]: runs a heavy job (full test suite, native or release build,
+# mutation testing, timed run) under one machine-wide lock, so only one runs at a time.
+# Memory binds first on this machine (~13.4 GB usable, ~/.claude/MEMORY.md): two overlapping
+# heavy jobs get reaped. The kernel releases the lock when this script exits or dies, so a
+# crashed job never holds the slot. The command runs with the lock descriptor closed, so a
+# daemon it starts (sccache's server) can't keep the lock after the job ends.
+set -euo pipefail
+(( $# )) || { echo "usage: heavy <command> [args...]" >&2; exit 2; }
+dir="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is unset}/heavy"
+mkdir -p "$dir"
+exec 9>"$dir/lock"
+if ! flock -n 9; then
+    echo "heavy: waiting for: $(cat "$dir/holder" 2>/dev/null || echo unknown)" >&2
+    flock 9
+fi
+printf '%s  %s  %s\n' "$(date +%H:%M)" "$PWD" "$*" > "$dir/holder"
+set +e
+"$@" 9>&-
+status=$?
+rm -f "$dir/holder"
+exit "$status"
