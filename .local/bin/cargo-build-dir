@@ -5,8 +5,10 @@
 (`build.build-dir`, keyed by `{workspace-path-hash}`). Cargo answers which directory a workspace
 uses, through `cargo metadata`; nothing here derives it.
 
-`seed` runs from the global git `post-checkout` hook (~/.gitconfig, `hook.cargo-build-seed`). When
-git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
+`seed` takes git's `post-checkout` arguments, so a global config hook can run it on every new
+worktree (`hook.cargo-build-seed.event = post-checkout`, `.command = "$HOME/.local/bin/cargo-build-dir"
+seed`). By hand, in a new worktree: `cargo-build-dir seed 0000000000000000000000000000000000000000
+HEAD 1`. When git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
 build directory into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks
 and keeps mtimes, so Cargo finds every dependency fresh and rebuilds only the workspace's own
 crates, whose checked-out sources are newer. Measured on 7 November 2026 with
