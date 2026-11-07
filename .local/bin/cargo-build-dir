@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Owns the lifecycle of the per-workspace Cargo build directories.
+
+~/.cargo/config.toml gives each workspace a build directory of its own under one store
+(`build.build-dir`, keyed by `{workspace-path-hash}`). Cargo answers which directory a workspace
+uses, through `cargo metadata`; nothing here derives it.
+
+`seed` runs from the global git `post-checkout` hook (~/.gitconfig, `hook.cargo-build-seed`). When
+git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
+build directory into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks
+and keeps mtimes, so Cargo finds every dependency fresh and rebuilds only the workspace's own
+crates, whose checked-out sources are newer. Measured on 7 November 2026 with
+`cargo check -j 1 --workspace --all-targets`: Crabling 4m16s cold against 1m40s seeded (331 of
+375 units fresh), stockiboh 55 s against 30 s. A plain copy loses the mtimes and rebuilds
+everything. It never overwrites a build directory that exists, and it fails rather than byte-copy
+when the filesystem refuses a reflink. A copy taken while the main checkout builds may hold
+half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace whose
+manifest is not at the worktree's root is not seeded.
+
+`clean` runs daily from cargo-build-clean.timer. It deletes a build directory that no workspace
+under PROJECTS resolves to once it has been unchanged for a day, and any build directory unchanged
+for IDLE_DAYS. A live workspace's next build recompiles its own crates and takes its dependencies
+from sccache. The day's grace keeps a build running in a workspace outside PROJECTS from being cut
+short; a workspace whose manifest Cargo cannot read counts as gone.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+CARGO_CONFIG = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "config.toml"
+TEMPLATE = "{workspace-path-hash}"
+PROJECTS = Path.home() / "Projects"
+# Git internals, build outputs and JavaScript packages: no workspace of the user's, often large.
+SKIPPED = {".git", "target", "node_modules"}
+ORPHAN_GRACE_DAYS = 1
+IDLE_DAYS = 14
+DAY = 86400
+NULL_OID = "0" * 40
+# Cargo writes this into every build directory it creates.
+TAG = "CACHEDIR.TAG"
+
+
+def store() -> Path:
+    """The directory build.build-dir puts every workspace's build directory under."""
+    with CARGO_CONFIG.open("rb") as file:
+        template = tomllib.load(file)["build"]["build-dir"]
+    root, marker, rest = template.partition(TEMPLATE)
+    if not marker or rest:
+        sys.exit(f"cargo-build-dir: build.build-dir must end in {TEMPLATE}: {template}")
+    return Path(root)
+
+
+def metadata(manifest: Path) -> dict | None:
+    """The workspace metadata of `manifest`, as that workspace's own Cargo resolves it: run from
+    the manifest's directory, so rustup picks the toolchain the workspace pins, and never
+    installing one. None, with the reason on stderr, when Cargo cannot read it."""
+    result = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline",
+         "--manifest-path", str(manifest)],
+        cwd=manifest.parent,
+        env=os.environ | {"RUSTUP_AUTO_INSTALL": "0"},
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        reason = next(iter(result.stderr.strip().splitlines()), "no output")
+        print(f"cargo-build-dir: skipped {manifest}: {reason}", file=sys.stderr)
+        return None
+    return json.loads(result.stdout)
+
+
+def live_build_directories() -> set[Path]:
+    """The build directory of every workspace under PROJECTS."""
+    manifests = []
+    for directory, subdirectories, files in os.walk(PROJECTS):
+        subdirectories[:] = [name for name in subdirectories if name not in SKIPPED]
+        if "Cargo.toml" in files:
+            manifests.append(Path(directory) / "Cargo.toml")
+    answered: set[Path] = set()
+    live: set[Path] = set()
+    # Any member's metadata names its whole workspace, so the rest of its members are skipped.
+    for manifest in sorted(manifests):
+        if manifest in answered or (found := metadata(manifest)) is None:
+            continue
+        answered.update(Path(package["manifest_path"]) for package in found["packages"])
+        if directory := found.get("build_directory"):
+            live.add(Path(directory))
+    return live
+
+
+def last_change(directory: Path) -> float:
+    """When an entry was last added to or removed from the build directory's top four levels,
+    where every build that compiles anything writes (deps/, .fingerprint/<unit>/,
+    incremental/<crate>/<session>)."""
+    newest, level = 0.0, [directory]
+    for _ in range(4):
+        newest = max([newest, *(path.stat().st_mtime for path in level)])
+        level = [
+            child
+            for path in level
+            for child in path.iterdir()
+            if child.is_dir() and not child.is_symlink()
+        ]
+    return newest
+
+
+def clean(dry_run: bool) -> None:
+    root = store()
+    if not root.is_dir():
+        return
+    live = live_build_directories()
+    now = time.time()
+    for directory in sorted(root.glob("*/*")):
+        # Anything here Cargo did not create is not this tool's.
+        if not (directory / TAG).is_file():
+            continue
+        idle = (now - last_change(directory)) / DAY
+        orphan = directory not in live
+        if (orphan and idle >= ORPHAN_GRACE_DAYS) or idle >= IDLE_DAYS:
+            action = "would delete" if dry_run else "deleted"
+            reason = "no workspace" if orphan else "idle"
+            if not dry_run:
+                shutil.rmtree(directory)
+            print(f"{action} {directory} ({reason}, {idle:.0f} days)")
+    if not dry_run:
+        for prefix in root.iterdir():
+            if prefix.is_dir() and not any(prefix.iterdir()):
+                prefix.rmdir()
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def build_directory(worktree: Path) -> Path | None:
+    """The build directory of the workspace whose manifest is at `worktree`'s root."""
+    manifest = worktree / "Cargo.toml"
+    if not manifest.is_file() or (found := metadata(manifest)) is None:
+        return None
+    directory = found.get("build_directory")
+    return Path(directory) if directory else None
+
+
+def seed(previous_head: str) -> None:
+    # post-checkout passes the null object id as the previous HEAD only for a new checkout.
+    if previous_head != NULL_OID:
+        return
+    worktree = Path(git("rev-parse", "--show-toplevel").strip())
+    # `git worktree list` names the main working tree first.
+    main = Path(git("worktree", "list", "--porcelain").splitlines()[0].removeprefix("worktree "))
+    if worktree == main or (target := build_directory(worktree)) is None or target.exists():
+        return
+    source = build_directory(main)
+    if source is None or not (source / TAG).is_file():
+        return
+    partial = target.with_name(f"{target.name}.seeding")
+    shutil.rmtree(partial, ignore_errors=True)
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    copy = subprocess.run(
+        ["cp", "-a", "--reflink=always", str(source), str(partial)],
+        capture_output=True,
+        text=True,
+    )
+    if copy.returncode:
+        shutil.rmtree(partial, ignore_errors=True)
+        sys.exit(f"cargo-build-dir: could not reflink {source} to {target}: {copy.stderr.strip()}")
+    partial.rename(target)
+    # The copy keeps the source's mtimes; mark the seeding itself as this directory's last change,
+    # so `clean` counts idleness from now.
+    os.utime(target)
+    print(f"cargo-build-dir: seeded {target} from {source}", file=sys.stderr)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    clean_parser = commands.add_parser("clean", help="delete build directories no workspace uses")
+    clean_parser.add_argument("--dry-run", action="store_true", help="name what would be deleted")
+    seed_parser = commands.add_parser(
+        "seed", help="post-checkout hook: seed a new worktree's build directory"
+    )
+    seed_parser.add_argument("previous_head")
+    seed_parser.add_argument("new_head")
+    seed_parser.add_argument("branch_checkout")
+    arguments = parser.parse_args()
+    if arguments.command == "clean":
+        clean(arguments.dry_run)
+    else:
+        seed(arguments.previous_head)
+
+
+if __name__ == "__main__":
+    main()
