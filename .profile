@@ -18,5 +18,5 @@ export CMAKE_C_COMPILER_LAUNCHER=sccache CMAKE_CXX_COMPILER_LAUNCHER=sccache
 linker=mold
 export LDFLAGS="-fuse-ld=$linker"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
-export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=-fuse-ld=$linker"
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=-fuse-ld=$linker -Clink-arg=-Wl,-plugin,/usr/lib/LLVMgold.so"
 unset linker
