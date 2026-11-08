@@ -1,0 +1,11 @@
+# Heavy jobs the orchestrator gives "go" (whole-workspace tests, measurement builds, gates),
+# inside claude.slice. A job that overflows its cap is OOM-killed alone, inside this slice,
+# instead of pushing claude.slice to its limit, where the kernel can pick a session. One
+# heavy job runs at a time; the largest measured peak is 7.2 GB including page cache,
+# which the cap reclaims before it kills. Start jobs through ~/.local/bin/claude-heavy.
+[Unit]
+Description=Heavy jobs of background Claude sessions (capped inside the memory fence)
+
+[Slice]
+MemoryMax=6656M
+MemorySwapMax=1G
