@@ -40,3 +40,8 @@
 [rebase]
 	autoStash = true
 	updateRefs = true
+# A new worktree's Cargo build directory starts as a reflink copy of its main checkout's;
+# cargo-build-dir seed acts only when the previous head is the null OID (a new worktree).
+[hook "cargo-build-seed"]
+	event = post-checkout
+	command = \"$HOME/.local/bin/cargo-build-dir\" seed
