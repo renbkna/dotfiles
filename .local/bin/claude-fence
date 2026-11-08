@@ -44,11 +44,13 @@ unit = sys.argv[1] if len(sys.argv) > 1 else "claude-sessions.scope"
 
 
 def left_outside():
+    # A job a session wraps in its own scope (systemd-run --slice=claude.slice) is already
+    # inside the fence, and systemd refuses to move a process out of a non-delegated scope.
     found = []
     for pid in pids:
         try:
             with open(f"/proc/{pid}/cgroup") as f:
-                if unit not in f.read():
+                if "/claude.slice/" not in f.read():
                     found.append(pid)
         except OSError:
             pass
@@ -89,6 +91,6 @@ outside = left_outside()
 while outside and time.monotonic() < deadline:
     time.sleep(0.2)
     outside = left_outside()
-print(f"daemons {daemons}: {len(pids) - len(outside)} of {len(pids)} processes in {unit}")
+print(f"daemons {daemons}: {len(pids) - len(outside)} of {len(pids)} processes inside claude.slice")
 if outside:
     print(f"still outside: {outside}")
