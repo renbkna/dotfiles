@@ -41,21 +41,8 @@ if not daemons:
     sys.exit("no Claude daemon running")
 pids = sorted({p for d in daemons for p in tree(d)})
 unit = sys.argv[1] if len(sys.argv) > 1 else "claude-sessions.scope"
-subprocess.run(
-    ["busctl", "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
-     "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))",
-     unit, "fail", "3", "PIDs", "au", str(len(pids)), *map(str, pids),
-     "Slice", "s", "claude.slice", "OOMPolicy", "s", "continue", "0"],
-    check=True, capture_output=True)
-# A global OOM (the nvidia order-3 path) picks the highest oom_score_adj first. User
-# services such as noctalia and wireplumber run at 200, so Claude's processes go to 500
-# and are chosen before the desktop. Children inherit the value at fork.
-for pid in pids:
-    try:
-        with open(f"/proc/{pid}/oom_score_adj", "w") as f:
-            f.write("500")
-    except OSError:
-        pass
+
+
 def left_outside():
     found = []
     for pid in pids:
@@ -68,6 +55,33 @@ def left_outside():
     return found
 
 
+def manager(method, signature, *args):
+    subprocess.run(
+        ["busctl", "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+         "org.freedesktop.systemd1.Manager", method, signature, *map(str, args)],
+        check=True, capture_output=True)
+
+
+# A scope can't be started twice: while it runs (processes the daemon forked since are
+# already inside it), any stragglers join it instead.
+outside = left_outside()
+if subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0:
+    if outside:
+        manager("AttachProcessesToUnit", "ssau", unit, "", len(outside), *outside)
+else:
+    manager("StartTransientUnit", "ssa(sv)a(sa(sv))", unit, "fail", 3,
+            "PIDs", "au", len(pids), *pids,
+            "Slice", "s", "claude.slice", "OOMPolicy", "s", "continue", 0)
+# A global OOM (the nvidia order-3 path) picks the highest oom_score_adj first. User
+# services such as noctalia and wireplumber run at 200, so Claude's processes go to 500
+# and are chosen before the desktop. Children inherit the value at fork.
+for pid in pids:
+    try:
+        with open(f"/proc/{pid}/oom_score_adj", "w") as f:
+            f.write("500")
+    except OSError:
+        pass
+
 # StartTransientUnit returns once the start job is queued, before systemd has moved
 # the PIDs, so an immediate check reports nothing moved. Wait for the job to settle.
 deadline = time.monotonic() + 10
@@ -75,6 +89,6 @@ outside = left_outside()
 while outside and time.monotonic() < deadline:
     time.sleep(0.2)
     outside = left_outside()
-print(f"daemons {daemons}: moved {len(pids) - len(outside)} of {len(pids)} processes into {unit}")
+print(f"daemons {daemons}: {len(pids) - len(outside)} of {len(pids)} processes in {unit}")
 if outside:
     print(f"still outside: {outside}")
