@@ -1,7 +1,8 @@
 #!/usr/bin/env -S python3 -I
 """Moves the running Claude daemon and every process under it into the memory
 fence: a transient scope `claude-sessions.scope` in `claude.slice`, with
-OOMPolicy=continue, so an OOM kill inside it kills one process, never the scope.
+OOMPolicy=continue, so an OOM kill inside it kills one process, never the scope,
+and with oom_score_adj 500, so a global OOM picks them before the desktop.
 Prints how many processes moved and any left outside."""
 import os
 import subprocess
@@ -45,6 +46,15 @@ subprocess.run(
      unit, "fail", "3", "PIDs", "au", str(len(pids)), *map(str, pids),
      "Slice", "s", "claude.slice", "OOMPolicy", "s", "continue", "0"],
     check=True, capture_output=True)
+# A global OOM (the nvidia order-3 path) picks the highest oom_score_adj first. User
+# services such as noctalia and wireplumber run at 200, so Claude's processes go to 500
+# and are chosen before the desktop. Children inherit the value at fork.
+for pid in pids:
+    try:
+        with open(f"/proc/{pid}/oom_score_adj", "w") as f:
+            f.write("500")
+    except OSError:
+        pass
 outside = []
 for pid in pids:
     try:
