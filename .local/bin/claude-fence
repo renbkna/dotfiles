@@ -7,6 +7,7 @@ Prints how many processes moved and any left outside."""
 import os
 import subprocess
 import sys
+import time
 
 
 def children(pid):
@@ -55,14 +56,25 @@ for pid in pids:
             f.write("500")
     except OSError:
         pass
-outside = []
-for pid in pids:
-    try:
-        with open(f"/proc/{pid}/cgroup") as f:
-            if unit not in f.read():
-                outside.append(pid)
-    except OSError:
-        pass
+def left_outside():
+    found = []
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/cgroup") as f:
+                if unit not in f.read():
+                    found.append(pid)
+        except OSError:
+            pass
+    return found
+
+
+# StartTransientUnit returns once the start job is queued, before systemd has moved
+# the PIDs, so an immediate check reports nothing moved. Wait for the job to settle.
+deadline = time.monotonic() + 10
+outside = left_outside()
+while outside and time.monotonic() < deadline:
+    time.sleep(0.2)
+    outside = left_outside()
 print(f"daemons {daemons}: moved {len(pids) - len(outside)} of {len(pids)} processes into {unit}")
 if outside:
     print(f"still outside: {outside}")
