@@ -6,10 +6,11 @@
 uses, through `cargo metadata`; nothing here derives it.
 
 `seed` takes git's `post-checkout` arguments, so a global config hook can run it on every new
-worktree (`hook.cargo-build-seed.event = post-checkout`, `.command = "$HOME/.local/bin/cargo-build-dir"
-seed`). Claude Code makes its worktrees without running git hooks, so its own hooks run it there
-(`claude-hooks seed-worktree`, in ~/.claude/hooks). By hand, in a new worktree: `cargo-build-dir seed 0000000000000000000000000000000000000000
-HEAD 1`. When git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
+worktree (`hook.cargo-build-seed.event = post-checkout`, `.command =
+"$HOME/.local/bin/cargo-build-dir" seed`). Claude Code makes its worktrees without running git
+hooks, so its own hooks run it there (`claude-hooks seed-worktree`, in ~/.claude/hooks). By hand,
+in a new worktree: `cargo-build-dir seed 0000000000000000000000000000000000000000 HEAD 1`. When
+git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
 build directory into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks
 and keeps mtimes, so Cargo finds every dependency fresh and rebuilds only the workspace's own
 crates, whose checked-out sources are newer. Measured on 7 November 2026 with
@@ -18,7 +19,8 @@ crates, whose checked-out sources are newer. Measured on 7 November 2026 with
 everything. It never overwrites a build directory that exists, and it fails rather than byte-copy
 when the filesystem refuses a reflink. A copy taken while the main checkout builds may hold
 half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace whose
-manifest is not at the worktree's root is not seeded.
+manifest is not at the worktree's root is not seeded. Seeding Crabling's 23 GB, 29,284-entry
+build directory took 17.5 s on 9 November 2026, worktree checkout included.
 
 `clean` runs hourly from cargo-build-clean.timer. It deletes a build directory that no workspace
 under PROJECTS resolves to once it has been unchanged for ORPHAN_GRACE_HOURS, and any build
@@ -29,6 +31,15 @@ hour, not a day, because each cargo-mutants run builds in temporary copies whose
 orphaned when it ends, often 10 GB or more each; on 7 November 2026 they took the disk's last
 14 GiB of unallocated space within an hour. A workspace whose manifest Cargo cannot read counts
 as gone.
+
+Seeds and `clean` share the store through flocks on two directories. A seed holds the store
+root's lock shared for its whole run, and its prefix directory's lock exclusively: seeds of one
+worktree (Claude Code's subagents starting in it together) run one at a time, the later ones
+finding the build directory made, while seeds of different worktrees run at once. `clean` takes
+the root's lock exclusively, without waiting, to judge or delete each entry and to remove empty
+prefixes, and skips them while any seed runs. Otherwise it could delete a partial copy mid-seed,
+which carries the source's tag and old mtimes, or a prefix a seed has just made. A seed waits for
+at most one deletion.
 """
 
 import argparse
@@ -40,6 +51,8 @@ import subprocess
 import sys
 import time
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 CARGO_CONFIG = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "config.toml"
@@ -64,6 +77,22 @@ def store() -> Path:
     if not marker or rest:
         sys.exit(f"cargo-build-dir: build.build-dir must end in {TEMPLATE}: {template}")
     return Path(root)
+
+
+@contextmanager
+def locked(directory: Path, operation: int) -> Iterator[bool]:
+    """Hold the flock `operation` on `directory` through the block. Yields False instead, holding
+    nothing, when `operation` includes LOCK_NB and another process holds a conflicting lock."""
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(descriptor, operation)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(descriptor)
 
 
 def metadata(manifest: Path) -> dict | None:
@@ -125,20 +154,29 @@ def clean(dry_run: bool) -> None:
     if not root.is_dir():
         return
     live = live_build_directories()
-    now = time.time()
     for directory in sorted(root.glob("*/*")):
-        # Anything here Cargo did not create is not this tool's.
-        if not (directory / TAG).is_file():
-            continue
-        idle = now - last_change(directory)
-        orphan = directory not in live
-        if (orphan and idle >= ORPHAN_GRACE_HOURS * HOUR) or idle >= IDLE_DAYS * DAY:
-            action = "would delete" if dry_run else "deleted"
-            reason = "no workspace" if orphan else "idle"
-            if not dry_run:
-                shutil.rmtree(directory)
-            print(f"{action} {directory} ({reason}, unchanged {idle / HOUR:.1f} hours)")
-    if not dry_run:
+        with locked(root, fcntl.LOCK_EX | fcntl.LOCK_NB) as held:
+            if not held:
+                print(f"skipped {directory} (a seed is running)")
+                continue
+            # Anything here Cargo did not create is not this tool's; a seed may also have moved
+            # it since the listing.
+            if not (directory / TAG).is_file():
+                continue
+            idle = time.time() - last_change(directory)
+            orphan = directory not in live
+            if (orphan and idle >= ORPHAN_GRACE_HOURS * HOUR) or idle >= IDLE_DAYS * DAY:
+                action = "would delete" if dry_run else "deleted"
+                reason = "no workspace" if orphan else "idle"
+                if not dry_run:
+                    shutil.rmtree(directory)
+                print(f"{action} {directory} ({reason}, unchanged {idle / HOUR:.1f} hours)")
+    if dry_run:
+        return
+    with locked(root, fcntl.LOCK_EX | fcntl.LOCK_NB) as held:
+        if not held:
+            print("kept empty prefixes (a seed is running)")
+            return
         for prefix in root.iterdir():
             if prefix.is_dir() and not any(prefix.iterdir()):
                 prefix.rmdir()
@@ -169,28 +207,31 @@ def seed(previous_head: str) -> None:
     source = build_directory(main)
     if source is None or not (source / TAG).is_file():
         return
+    root = store()
+    root.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f"{target.name}.seeding")
-    partial.parent.mkdir(parents=True, exist_ok=True)
-    # Claude Code's hooks can seed one worktree from several processes at once (subagents
-    # starting in it together). Each holds this lock until it exits, so the later ones find the
-    # build directory made; without it, one would delete another's partial copy.
-    lock = os.open(partial.parent, os.O_RDONLY | os.O_DIRECTORY)
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    if target.exists():
-        return
-    shutil.rmtree(partial, ignore_errors=True)
-    copy = subprocess.run(
-        ["cp", "-a", "--reflink=always", str(source), str(partial)],
-        capture_output=True,
-        text=True,
-    )
-    if copy.returncode:
-        shutil.rmtree(partial, ignore_errors=True)
-        sys.exit(f"cargo-build-dir: could not reflink {source} to {target}: {copy.stderr.strip()}")
-    partial.rename(target)
-    # The copy keeps the source's mtimes; mark the seeding itself as this directory's last change,
-    # so `clean` counts idleness from now.
-    os.utime(target)
+    # The locks the module docstring describes, held until the seed ends.
+    with locked(root, fcntl.LOCK_SH):
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        with locked(partial.parent, fcntl.LOCK_EX):
+            if target.exists():
+                return
+            shutil.rmtree(partial, ignore_errors=True)
+            copy = subprocess.run(
+                ["cp", "-a", "--reflink=always", str(source), str(partial)],
+                capture_output=True,
+                text=True,
+            )
+            if copy.returncode:
+                shutil.rmtree(partial, ignore_errors=True)
+                sys.exit(
+                    f"cargo-build-dir: could not reflink {source} to {target}: "
+                    f"{copy.stderr.strip()}"
+                )
+            partial.rename(target)
+            # The copy keeps the source's mtimes; mark the seeding itself as this directory's
+            # last change, so `clean` counts idleness from now.
+            os.utime(target)
     print(f"cargo-build-dir: seeded {target} from {source}", file=sys.stderr)
 
 
