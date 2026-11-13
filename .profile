@@ -5,10 +5,9 @@ export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
 # Projects that own their toolchain (ash&oat's native build) strip these. Cargo's compiler cache
 # and build directory are in ~/.cargo/config.toml.
 #
-# sccache finds its config, and from it its cache, through the XDG_CONFIG_HOME and
-# XDG_CACHE_HOME of whichever client starts its shared server. Pinning the config keeps a build
-# under a sandboxed XDG environment (test harnesses) from moving every later build's cache into a
-# throwaway directory.
+# Every sccache client reads its config, which sets where compiles run, through its own
+# XDG_CONFIG_HOME. Pinning the config keeps a build under a sandboxed XDG environment (test
+# harnesses) on the same settings as every other build. sccache.service owns the server.
 export SCCACHE_CONF="$HOME/.config/sccache/config"
 export CC=clang CXX=clang++
 export CMAKE_C_COMPILER_LAUNCHER=sccache CMAKE_CXX_COMPILER_LAUNCHER=sccache

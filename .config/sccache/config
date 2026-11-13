@@ -1,3 +1,9 @@
+# Each sccache client hashes and compiles in its own process; the server (sccache.service) only
+# reads and writes the cache. A compile's memory is then charged to the job that asked for it,
+# not to the server's cgroup. Measured 13 November 2026 with a crate that embeds
+# /proc/self/cgroup: without this, rustc ran in the server's cgroup; with it, in the build's own.
+client_side_mode = true
+
 [cache.disk]
 dir = "/home/ren/.cache/sccache"
 size = 107374182400  # 100 GiB

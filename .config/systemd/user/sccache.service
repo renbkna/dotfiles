@@ -1,0 +1,16 @@
+[Unit]
+Description=sccache server (the shared gateway to the compile cache)
+
+[Service]
+# This unit owns the server's lifetime: foreground, never idling out, restarted if it dies.
+# Left to itself, sccache starts the server from the first build that compiles, inside that
+# build's cgroup, where the job's memory cap and OOM priority apply to every session's cache.
+# It runs outside claude.slice so a full memory fence cannot kill it; in client-side mode
+# (~/.config/sccache/config) it compiles nothing and stays small.
+Environment=SCCACHE_START_SERVER=1 SCCACHE_NO_DAEMON=1 SCCACHE_IDLE_TIMEOUT=0
+ExecStart=/usr/bin/sccache
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
