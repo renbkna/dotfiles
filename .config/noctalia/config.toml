@@ -248,6 +248,11 @@ wallpaper_scheme = "m3-monochrome"
         output_path = "$XDG_STATE_HOME/papirus-noctalia-folders/primary"
         post_hook = "\"$HOME/.local/bin/papirus-noctalia-folders\""
 
+        # Foliate's reading theme follows the shell palette; Foliate loads it at startup.
+        [theme.templates.user.foliate]
+        input_path = "templates/foliate-theme.json"
+        output_path = "$XDG_CONFIG_HOME/com.github.johnfactotum.Foliate/themes/noctalia.json"
+
 [widget.media]
 show_progress = true
 title_scroll = "on_hover"
