@@ -37,7 +37,7 @@ python-mutagen python-packaging python-websockets qemu-full qt6-wayland qt6ct-kd
 rebuild-detector renderdoc ripgrep rsync rtkit ruff rustup s-nail sccache scdoc sg3_utils
 shellcheck shelly signal-desktop smartmontools snapper solaar starship sudo surge-xt-vst3 swtpm
 sysfsutils sysstat systemd-resolvconf taplo-cli tesseract-data-eng tesseract-data-tur texinfo
-trash-cli ttf-bitstream-vera ttf-cascadia-code-nerd ttf-dejavu ttf-jetbrains-mono
+trash-cli ttf-bitstream-vera ttf-cascadia-code-nerd ttf-dejavu ttf-geist ttf-jetbrains-mono
 ttf-jetbrains-mono-nerd ttf-liberation ttf-material-symbols-variable ttf-meslo-nerd
 ttf-monaspace-variable ttf-opensans ty ufw unityhub unpaper unrar unzip upower upscayl-bin
 usb_modeswitch usbutils uv valgrind vim virt-manager vlc-plugins-base vscodium watchexec wget which

@@ -2,7 +2,7 @@
 # Sets up this desktop after `dots checkout` and brings a running one back in line; every step
 # is idempotent. It installs this machine's packages, applies dotfiles-system, enables the user
 # services, installs Myna, links the tyrian-night checkout's terminal and Zed themes, installs
-# the VSCodium extensions and sets the icon theme. Run it from any terminal, then again inside
+# the VSCodium extensions and sets the icon theme and GTK text rendering. Run it from any terminal, then again inside
 # Hyprland, where it also applies Noctalia's templates.
 
 set -l dots ~/.config/dotfiles
@@ -96,6 +96,14 @@ if test (count $icons) -ne 1
 end
 gsettings set org.gnome.desktop.interface icon-theme $icons; or exit 1
 kwriteconfig6 --file kdeglobals --group Icons --key Theme $icons; or exit 1
+
+# GTK text. Manual rendering makes GTK4 honour the hinting setting; slight hinting is what lets
+# FreeType stem darkening (hyprland.lua) thicken GTK4's thin text. GTK3 uses the RGB smoothing;
+# GTK4 always smooths in grayscale.
+gsettings set org.gnome.desktop.interface font-name 'Geist 10'; or exit 1
+gsettings set org.gnome.desktop.interface font-rendering manual; or exit 1
+gsettings set org.gnome.desktop.interface font-hinting slight; or exit 1
+gsettings set org.gnome.desktop.interface font-antialiasing rgba; or exit 1
 
 # The rest needs the running Hyprland session.
 if not set -q HYPRLAND_INSTANCE_SIGNATURE
