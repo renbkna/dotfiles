@@ -9,19 +9,23 @@ background_opacity = 0.0
 border = "outline_variant"
 border_width = 0.0
 capsule = true
-capsule_fill = "surface_container"
+# Glass pills like Ghostty: the palette's surface colour at 80% with a hairline edge, blurred by
+# Hyprland. It follows the theme, so text stays readable over bright content and in light mode.
+capsule_border = "outline_variant"
+capsule_border_width = 1.0
+capsule_fill = "surface"
 capsule_opacity = 0.8
 capsule_thickness = 0.76
 center = [ "media", "clock", "weather" ]
 compositor_blur = false
 concave_edge_corners = false
 enabled = true
-end = [ "tray", "clipboard", "notifications", "sysmon", "battery", "settings", "session" ]
-font_scale = 1.0
-font_weight = 500
+end = [ "group:apps", "group:machine", "group:system", "group:controls" ]
+font_scale = 0.95
+font_weight = 400
 hover_highlight = true
 layer = "top"
-margin_edge = 7
+margin_edge = 0
 margin_ends = 8
 margin_opposite_edge = 0
 padding = 4
@@ -31,9 +35,43 @@ reserve_space = true
 scale = 1.0
 shadow = false
 show_tooltip = true
-start = [ "launcher", "workspaces", "active_window" ]
-thickness = 30
-widget_spacing = 4
+start = [ "launcher", "workspaces" ]
+thickness = 34
+widget_spacing = 6
+
+# The right side as four pills, in the usual tray order: background apps and alerts, CPU and
+# RAM, sound and power, then settings and the session menu in the corner. Groups don't inherit the capsule_* style above, so each restates it.
+[[bar.default.capsule_group]]
+id = "apps"
+members = [ "privacy", "tray", "clipboard", "notifications" ]
+fill = "surface"
+opacity = 0.8
+border = "outline_variant"
+border_width = 1.0
+
+[[bar.default.capsule_group]]
+id = "machine"
+members = [ "sysmon", "ram" ]
+fill = "surface"
+opacity = 0.8
+border = "outline_variant"
+border_width = 1.0
+
+[[bar.default.capsule_group]]
+id = "system"
+members = [ "battery", "volume", "power_profile" ]
+fill = "surface"
+opacity = 0.8
+border = "outline_variant"
+border_width = 1.0
+
+[[bar.default.capsule_group]]
+id = "controls"
+members = [ "settings", "session" ]
+fill = "surface"
+opacity = 0.8
+border = "outline_variant"
+border_width = 1.0
 
 [brightness]
 enable_ddcutil = true
@@ -47,7 +85,7 @@ enabled = true
 [desktop_widgets]
 enabled = true
 schema_version = 2
-widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_1" ]
+widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_1", "clock_time_laptop", "clock_date_laptop" ]
 
     [desktop_widgets.grid]
     cell_size = 16
@@ -165,14 +203,58 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
     type = "media_player"
 
         [desktop_widgets.widget.media_1.settings]
+        album_art_background = true
         audio_visualizer = true
-        background_color = "surface_container"
+        background_color = "surface"
         background_opacity = 0.8
-        background_radius = 16
+        background_radius = 24
         color = "on_surface_variant"
-        hide_when_no_media = true
+        # Always shown, so the clock and date above it keep their place when nothing plays.
+        hide_when_no_media = false
+
+    # Laptop screen (2048x1152 logical): clock and date bottom left, 96 px from the side and
+    # 112 px from the bottom. Their settings copy the monitor's
+    # clock_time and clock_date; change them together.
+    [desktop_widgets.widget.clock_time_laptop]
+    box_height = 200.0
+    box_width = 480.0
+    cx = 336.0
+    cy = 923.0
+    output = "eDP-1"
+    placement_height = 1152.0
+    placement_width = 2048.0
+    rotation = 0.0
+    type = "clock"
+
+        [desktop_widgets.widget.clock_time_laptop.settings]
+        background = false
+        center_text = false
+        clock_style = "digital"
+        color = "on_surface"
+        format = "{:%H:%M}"
+        shadow = true
+
+    [desktop_widgets.widget.clock_date_laptop]
+    box_height = 48.0
+    box_width = 480.0
+    cx = 336.0
+    cy = 1016.0
+    output = "eDP-1"
+    placement_height = 1152.0
+    placement_width = 2048.0
+    rotation = 0.0
+    type = "clock"
+
+        [desktop_widgets.widget.clock_date_laptop.settings]
+        background = false
+        center_text = false
+        clock_style = "digital"
+        color = "on_surface_variant"
+        format = "{:%A, %d. %B}"
+        shadow = true
 
 [dock]
+background_opacity = 0.8
 cross_axis_padding = 6
 enabled = true
 icon_size = 32
@@ -210,10 +292,29 @@ enabled = true
 force = true
 temperature_night = 3900
 
+# One OSD, on the focused output. Track-change popups are off: the bar's media widget
+# already shows the current track, and short videos change it every few seconds.
+# Notifications: frosted glass like Ghostty (Hyprland blurs surfaces from half opacity up), on the focused
+# output only, 8 px from the screen edge.
+[notification]
+background_opacity = 0.8
+follow_focused_output = true
+offset_x = 8
+show_progress_bar = true
+
+[osd]
+# Same glass as Ghostty (80% opaque, blurred by Hyprland) and the notifications.
+background_opacity = 0.8
+follow_focused_output = true
+
+    [osd.kinds]
+    media = false
+
 [plugins]
 enabled = [ "nightwatch75/file-search", "noctalia/notes" ]
 
 [shell]
+font_family = "Geist"
 polkit_agent = true
 screen_time_enabled = true
 
@@ -224,9 +325,10 @@ screen_time_enabled = true
     app_grid = true
 
     [shell.panel]
+    # soft measures about 85% opaque, closest to Ghostty's 80%; glass is about 57%.
     transparency_mode = "soft"
     # The bar is transparent, and attached panels take the bar's background, so these
-    # float to get the soft panel background and blur instead.
+    # float to get their own glass background and blur instead.
     control_center_placement = "floating"
     wallpaper_placement = "floating"
     session_placement = "floating"
@@ -252,6 +354,24 @@ wallpaper_scheme = "m3-monochrome"
         [theme.templates.user.foliate]
         input_path = "templates/foliate-theme.json"
         output_path = "$XDG_CONFIG_HOME/com.github.johnfactotum.Foliate/themes/noctalia.json"
+
+[widget.battery]
+# Shown only on battery power, red when low; the power profile widget switches profiles.
+hide_when_plugged = true
+warning_color = "error"
+
+# RAM next to CPU: filling RAM is what triggers the OOM kills on this machine.
+[widget.privacy]
+# Appears only while the mic, camera or screen capture is in use.
+hide_inactive = true
+
+[widget.ram]
+stat = "ram_used"
+type = "sysmon"
+visualization = "none"
+
+[widget.sysmon]
+visualization = "none"
 
 [widget.media]
 show_progress = true
