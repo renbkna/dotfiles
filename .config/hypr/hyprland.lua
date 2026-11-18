@@ -13,6 +13,10 @@ hl.env("_JAVA_AWT_WM_NONREPARENTING", "1") -- Java/Swing windows render blank wi
 -- GTK creates ext_background_effect objects but never sets a blur region, which
 -- suppresses Hyprland's own blur. Disable it so the compositor blurs GTK windows.
 hl.env("GDK_WAYLAND_DISABLE", "ext_background_effect_manager_v1")
+-- FreeType stem darkening thickens small text in GTK4 apps, which otherwise draw it thin at
+-- this panel's 109 ppi. Measured in Nautilus: visible with slight or no hinting, no change
+-- at medium. Ghostty looked the same with and without it.
+hl.env("FREETYPE_PROPERTIES", "autofitter:no-stem-darkening=0 cff:no-stem-darkening=0")
 
 hl.config({
 	input = {
@@ -31,8 +35,7 @@ hl.config({
 	},
 	decoration = {
 		active_opacity = 1.0,
-		inactive_opacity = 1.0,
-		shadow = {
+		inactive_opacity = 1.0,		shadow = {
 			enabled = true,
 			range = 30,
 			render_power = 4,
@@ -71,7 +74,6 @@ hl.animation({ leaf = "fadeOut", enabled = true, speed = 2, bezier = "emphasized
 hl.animation({ leaf = "border", enabled = true, speed = 3, bezier = "standard" })
 
 hl.window_rule({ match = { class = "^(org\\.gnome\\.)" }, rounding = 12 })
-hl.window_rule({ match = { class = "^(org\\.gnome\\.Nautilus)$" }, float = true })
 hl.window_rule({ match = { class = "^(xdg-desktop-portal)$" }, float = true })
 hl.window_rule({
 	match = { class = "^(steam)$", title = "^(notificationtoasts)" },
@@ -91,3 +93,6 @@ require("shell.windowrules")
 
 -- For Noctalia Color templates
 require("noctalia").apply_theme()
+-- Focus cue: a faint white hairline on the focused window only; set after the theme so it
+-- replaces the template's solid white border.
+hl.config({ general = { col = { active_border = "rgba(ffffff38)", inactive_border = "rgba(00000000)" } } })
