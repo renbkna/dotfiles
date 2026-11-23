@@ -51,6 +51,8 @@ hl.config({
 	-- each time a video goes fullscreen (confirmed 2026-10-29); the HDR400 panel gains little.
 	render = {
 		cm_auto_hdr = 0,
+		-- Fullscreen windows that tag their content as a game skip compositing, for lower input lag.
+		direct_scanout = 2,
 	},
 	dwindle = {
 		preserve_split = true,
