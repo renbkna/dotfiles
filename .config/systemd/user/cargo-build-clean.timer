@@ -1,9 +1,9 @@
 [Unit]
-Description=Hourly Cargo build directory cleanup
+Description=Hourly Cargo build directory cleanup, first run 15 minutes after boot so it never competes with login
 
 [Timer]
-OnCalendar=hourly
-Persistent=true
+OnBootSec=15min
+OnUnitActiveSec=1h
 Unit=cargo-build-clean.service
 
 [Install]
