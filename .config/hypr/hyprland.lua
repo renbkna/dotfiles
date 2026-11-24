@@ -93,8 +93,15 @@ require("shell.cursor")
 require("shell.binds")
 require("shell.windowrules")
 
--- For Noctalia Color templates
-require("noctalia").apply_theme()
--- Focus cue: a faint white hairline on the focused window only; set after the theme so it
--- replaces the template's solid white border.
-hl.config({ general = { col = { active_border = "rgba(ffffff38)", inactive_border = "rgba(00000000)" } } })
+-- Focus cue: apply Noctalia's theme palette (groups, borders), then soften active_border to a
+-- translucent hairline derived from the theme's primary colour so it stays subtle on frosted glass.
+local active_border = "rgba(ffffff38)"
+if package.searchpath("noctalia", package.path) then
+	local noctalia = require("noctalia")
+	noctalia.apply_theme()
+	local hex = noctalia.colors and noctalia.colors.primary and noctalia.colors.primary:match("^rgb%((%x%x%x%x%x%x)%)$")
+	if hex then
+		active_border = "rgba(" .. hex .. "66)"
+	end
+end
+hl.config({ general = { col = { active_border = active_border, inactive_border = "rgba(00000000)" } } })
