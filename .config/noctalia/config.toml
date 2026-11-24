@@ -340,7 +340,7 @@ source = "wallpaper"
 wallpaper_scheme = "m3-monochrome"
 
     [theme.templates]
-    builtin_ids = [ "gtk4", "gtk3", "kcolorscheme", "hyprland" ]
+    builtin_ids = [ "gtk4", "gtk3", "kcolorscheme", "hyprland", "luciole" ]
     community_ids = [ "discord" ]
 
         # Folder icons take the Papirus colour nearest the palette's primary; the script

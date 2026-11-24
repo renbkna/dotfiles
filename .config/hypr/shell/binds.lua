@@ -8,7 +8,7 @@ hl.bind("SUPER + space", hl.dsp.window.float({ action = "toggle" }))
 hl.bind("ALT + space", hl.dsp.exec_cmd("noctalia msg panel-toggle launcher"))
 hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("noctalia msg panel-toggle launcher"), { release = true })   -- tap Super
 hl.bind("SUPER + C", hl.dsp.exec_cmd("zeditor"))
-hl.bind("SUPER + E", hl.dsp.exec_cmd("nautilus --new-window"))
+hl.bind("SUPER + E", hl.dsp.exec_cmd([[xdg-open "$HOME"]]))
 hl.bind("SUPER + W", hl.dsp.exec_cmd("helium-browser"))
 hl.bind("SUPER + D", hl.dsp.exec_cmd("pgrep -f '[e]quibop/app.asar' >/dev/null || equibop & hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"communication\")'"))
 hl.bind("SUPER + V", hl.dsp.exec_cmd("noctalia msg panel-toggle clipboard"))
