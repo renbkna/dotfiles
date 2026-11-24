@@ -34,6 +34,7 @@ window-show-tab-bar = auto
 gtk-tabs-location = top
 gtk-wide-tabs = false
 gtk-toolbar-style = flat
+gtk-custom-css = tabs.css
 
 # Splits
 unfocused-split-opacity = 0.85
