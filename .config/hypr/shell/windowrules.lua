@@ -3,7 +3,8 @@
 -- Equibop on the communication special workspace
 hl.window_rule({ match = { class = "^equibop$" }, workspace = "special:communication" })
 
--- Nautilus opens as a centred floating window, not a tile that fills the screen
+-- File managers open as centred floating windows, not tiles that fill the screen
+hl.window_rule({ match = { class = "^dev\\.noctalia\\.luciole$" }, float = true, size = "1280 820", center = true })
 hl.window_rule({ match = { class = "^org\\.gnome\\.Nautilus$" }, float = true, size = "1280 820", center = true })
 
 -- Anki floats
