@@ -1,22 +1,22 @@
+fish_add_path --path ~/.local/bin
+
 if status is-interactive
-    # Starship custom prompt
-    command -v starship &> /dev/null && starship init fish | source
+    # Shell integration
+    command -q starship; and starship init fish | source
+    command -q direnv; and direnv hook fish | source
+    command -q zoxide; and zoxide init fish --cmd cd | source
 
-    # Direnv + Zoxide
-    command -v direnv &> /dev/null && direnv hook fish | source
-    command -v zoxide &> /dev/null && zoxide init fish --cmd cd | source
+    # Minimal fuzzy finder
+    set -gx FZF_DEFAULT_OPTS '--style=minimal --height=40% --layout=reverse --info=inline-right --prompt="❯ " --pointer="❯" --marker="•" --color=base16,bg:-1'
+    command -q fzf; and fzf --fish | FZF_CTRL_R_COMMAND= source
 
-    # fzf: Ctrl+T inserts a fuzzy-found path, Alt+C fuzzy-cds; Ctrl+R stays with atuin
-    set -g FZF_CTRL_R_COMMAND ''
-    command -v fzf &> /dev/null && fzf --fish | source
+    # History
+    command -q atuin; and atuin init fish | source
 
-    # Atuin: searchable shell history on Ctrl+R and Up
-    command -v atuin &> /dev/null && atuin init fish | source
+    # File listing
+    command -q eza; and alias ls 'eza --icons=auto --group-directories-first -1'
 
-    # Better ls
-    command -v eza &> /dev/null && alias ls='eza --icons --group-directories-first -1'
-
-    # Abbrs
+    # Git
     abbr lg 'lazygit'
     abbr gd 'git diff'
     abbr ga 'git add .'
@@ -34,6 +34,7 @@ if status is-interactive
     abbr gco 'git checkout'
     abbr gsh 'git show'
 
+    # Navigation
     abbr l 'ls'
     abbr ll 'ls -l'
     abbr la 'ls -a'

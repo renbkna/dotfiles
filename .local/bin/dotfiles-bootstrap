@@ -68,6 +68,7 @@ if not test -f $tyrian/terminal/fish/conf.d/$variant.fish
 end
 link_as $tyrian/terminal/fish/conf.d/$variant.fish ~/.config/fish/conf.d/tyrian-night.fish; or exit 1
 link_as $tyrian/terminal/fish/functions/fish_greeting.fish ~/.config/fish/functions/fish_greeting.fish; or exit 1
+link_as $tyrian/terminal/starship/$variant.toml ~/.config/starship.toml; or exit 1
 
 # Zed installs the listed registry extensions itself (auto_install_extensions); Tyrian Night is a
 # dev extension from the checkout.
