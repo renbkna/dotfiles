@@ -37,6 +37,11 @@ hl.layer_rule({
 	ignore_alpha = 0.5,
 	blur = true,
 })
+hl.layer_rule({
+	match = { namespace = "^ghostty-quick-terminal$" },
+	ignore_alpha = 0.5,
+	blur = true,
+})
 
 -- Desktop widgets blur the wallpaper rather than any window beneath them, so their glass looks
 -- the same everywhere. The bar blurs what is really behind it: the wallpaper in its reserved

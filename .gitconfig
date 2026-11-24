@@ -8,7 +8,15 @@
     navigate = true
     side-by-side = true
     line-numbers = true
-    syntax-theme = Dracula
+    syntax-theme = ansi
+    file-style = bold magenta
+    file-decoration-style = ul
+    hunk-header-style = file line-number syntax
+    hunk-header-decoration-style = none
+    line-numbers-left-style = brightblack
+    line-numbers-right-style = brightblack
+    line-numbers-minus-style = red
+    line-numbers-plus-style = green
 
 [merge]
     conflictstyle = zdiff3

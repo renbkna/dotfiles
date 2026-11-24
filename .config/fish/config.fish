@@ -8,6 +8,13 @@ if status is-interactive
 
     # Minimal fuzzy finder
     set -gx FZF_DEFAULT_OPTS '--style=minimal --height=40% --layout=reverse --info=inline-right --prompt="❯ " --pointer="❯" --marker="•" --color=base16,bg:-1,gutter:-1,border:0,separator:0,prompt:2,pointer:5,hl:5,hl+:13'
+    if command -q fd
+        set -gx FZF_DEFAULT_COMMAND 'fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+        set -gx FZF_CTRL_T_COMMAND "$FZF_DEFAULT_COMMAND"
+        set -gx FZF_ALT_C_COMMAND 'fd --type d --strip-cwd-prefix --hidden --follow --exclude .git'
+    end
+    command -q bat; and set -gx FZF_CTRL_T_OPTS '--preview "bat --color=always --theme=ansi --style=numbers --line-range=:100 {}" --preview-window="right,55%,border-left"'
+    command -q eza; and set -gx FZF_ALT_C_OPTS '--preview "eza --tree --level=2 --icons=auto --color=always {}" --preview-window="right,55%,border-left"'
     command -q fzf; and fzf --fish | FZF_CTRL_R_COMMAND= source
 
     # History
