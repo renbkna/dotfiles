@@ -13,6 +13,7 @@ hl.config({
 		blur = {
 			-- Frosted glass: a third pass for a softer blur, a little grain so it reads as frost
 			passes = 3,
+			size = 6,
 			noise = 0.02,
 		},
 	},
