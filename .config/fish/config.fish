@@ -7,7 +7,7 @@ if status is-interactive
     command -q zoxide; and zoxide init fish --cmd cd | source
 
     # Minimal fuzzy finder
-    set -gx FZF_DEFAULT_OPTS '--style=minimal --height=40% --layout=reverse --info=inline-right --prompt="❯ " --pointer="❯" --marker="•" --color=base16,bg:-1'
+    set -gx FZF_DEFAULT_OPTS '--style=minimal --height=40% --layout=reverse --info=inline-right --prompt="❯ " --pointer="❯" --marker="•" --color=base16,bg:-1,gutter:-1,border:0,separator:0,prompt:2,pointer:5,hl:5,hl+:13'
     command -q fzf; and fzf --fish | FZF_CTRL_R_COMMAND= source
 
     # History

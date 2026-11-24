@@ -14,6 +14,7 @@ enter_accept = true
 search_mode = "fuzzy"
 workspaces = true
 filter_mode_shell_up_key_binding = "directory"
+keymap_cursor = { emacs = "blink-bar" }
 
 [preview]
 strategy = "auto"

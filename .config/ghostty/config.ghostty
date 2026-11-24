@@ -12,6 +12,7 @@ adjust-cell-height = 5%
 
 # Cursor
 cursor-style = bar
+cursor-opacity = 0.90
 adjust-cursor-thickness = 2
 cursor-style-blink = true
 shell-integration-features = no-cursor
@@ -21,8 +22,8 @@ mouse-hide-while-typing = true
 window-decoration = none
 window-theme = ghostty
 window-vsync = true
-window-padding-x = 16
-window-padding-y = 12
+window-padding-x = 20
+window-padding-y = 16
 window-padding-balance = equal
 window-padding-color = background
 resize-overlay = never
@@ -35,7 +36,7 @@ gtk-wide-tabs = false
 gtk-toolbar-style = flat
 
 # Splits
-unfocused-split-opacity = 0.90
+unfocused-split-opacity = 0.85
 
 # Quick terminal
 quick-terminal-position = top
