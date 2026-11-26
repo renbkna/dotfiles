@@ -49,15 +49,15 @@
 "XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
 "XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
 
-# Focus
-"Mod+Left" = "window-focus-left"
+# Focus: left and right cross to the next monitor at the edge of the strip.
+"Mod+Left" = "window-focus-or-output-left"
 "Mod+Down" = "window-focus-down"
 "Mod+Up" = "window-focus-up"
-"Mod+Right" = "window-focus-right"
-"Mod+H" = "window-focus-left"
+"Mod+Right" = "window-focus-or-output-right"
+"Mod+H" = "window-focus-or-output-left"
 "Mod+J" = "window-focus-down"
 "Mod+K" = "window-focus-up"
-"Mod+L" = "window-focus-right"
+"Mod+L" = "window-focus-or-output-right"
 "Mod+F1" = "window-focus-next"
 "Mod+Home" = "column-focus-first"
 "Mod+End" = "column-focus-last"
@@ -65,14 +65,14 @@
 "Mod+WheelDown" = "window-focus-right"
 
 # Move columns & windows
-"Mod+Shift+Left" = "column-move-left"
+"Mod+Shift+Left" = "window-move-or-output-left"
 "Mod+Shift+Down" = "window-move-down"
 "Mod+Shift+Up" = "window-move-up"
-"Mod+Shift+Right" = "column-move-right"
-"Mod+Shift+H" = "column-move-left"
+"Mod+Shift+Right" = "window-move-or-output-right"
+"Mod+Shift+H" = "window-move-or-output-left"
 "Mod+Shift+J" = "window-move-down"
 "Mod+Shift+K" = "window-move-up"
-"Mod+Shift+L" = "column-move-right"
+"Mod+Shift+L" = "window-move-or-output-right"
 "Mod+Shift+C" = { action = "column-center", repeat = false }
 
 # Scrolling columns, stacking, tabs & overview (native Umbriel workflow)
