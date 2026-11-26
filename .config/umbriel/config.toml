@@ -15,7 +15,7 @@ files = ["focus-border.toml", "noctalia.toml"]
 xwayland_native_resolution = true
 autostart = ["sh -c '$HOME/.local/bin/papirus-noctalia-folders'"]
 
-# The same three variables as ~/.config/hypr/hyprland.lua, which holds the measurements.
+# Shared with ~/.config/hypr/hyprland.lua, which records why each one is set.
 [environment]
 QT_QPA_PLATFORMTHEME = "qt6ct"
 _JAVA_AWT_WM_NONREPARENTING = "1"

@@ -16,8 +16,8 @@
 "Mod+Y" = { action = "spawn noctalia msg panel-toggle wallpaper", repeat = false }
 "Mod+X" = { action = "spawn noctalia msg panel-toggle session", repeat = false }
 "Mod+Shift+Comma" = { action = "spawn noctalia msg settings-toggle", repeat = false }
+# No Alt+Shift+Tab for the reverse direction: Alt+Shift switches the keyboard layout.
 "Alt+Tab" = "spawn noctalia msg window-switcher hold"
-"Alt+Shift+Tab" = "spawn noctalia msg window-switcher hold reverse"
 
 # Session & system
 "Mod+Q" = { action = "window-close", repeat = false }
