@@ -17,6 +17,9 @@ adjust-cursor-thickness = 2
 cursor-style-blink = true
 shell-integration-features = no-cursor
 mouse-hide-while-typing = true
+# A streak follows the cursor when it jumps several cells; typing draws nothing. The shader runs
+# its animation loop only in the focused terminal (custom-shader-animation default).
+custom-shader = shaders/cursor-trail.glsl
 
 # Window
 window-decoration = none
