@@ -9,19 +9,19 @@
 //   focus     an unfocused terminal greys and dims; focus fades the light back in
 // Each strength is a constant; 0.0 switches that effect off.
 
-const float WASH = 0.07;
-const float VIGNETTE = 0.22;
-const float BLOOM = 0.16;
+const float WASH = 0.04;
+const float VIGNETTE = 0.12;
+const float BLOOM = 0.08;
 const float BLOOM_RADIUS = 7.0;
-const float GRAIN = 0.008;
-const float HALO = 0.20;
-const float TRAIL = 0.70;
+const float GRAIN = 0.005;
+const float HALO = 0.10;
+const float TRAIL = 0.50;
 const float TRAIL_SECONDS = 0.30;
 // Jumps shorter than TRAIL_MIN_CELLS cell widths leave no trail; full strength at TRAIL_FULL_CELLS.
 const float TRAIL_MIN_CELLS = 3.0;
 const float TRAIL_FULL_CELLS = 6.0;
-const float UNFOCUSED_GREY = 0.45;
-const float UNFOCUSED_DIM = 0.25;
+const float UNFOCUSED_GREY = 0.25;
+const float UNFOCUSED_DIM = 0.15;
 const float FOCUS_SECONDS = 0.25;
 
 float luminance(vec3 color) {
