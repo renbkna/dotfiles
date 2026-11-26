@@ -17,9 +17,6 @@ adjust-cursor-thickness = 2
 cursor-style-blink = true
 shell-integration-features = no-cursor
 mouse-hide-while-typing = true
-# On Enter, one slanted highlight runs across the new prompt's two rows (shaders/glaze.glsl). The
-# animation loop runs only in the focused terminal (custom-shader-animation default).
-custom-shader = shaders/glaze.glsl
 
 # Window
 window-decoration = none
