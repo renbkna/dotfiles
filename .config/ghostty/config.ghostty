@@ -17,8 +17,7 @@ adjust-cursor-thickness = 2
 cursor-style-blink = true
 shell-integration-features = no-cursor
 mouse-hide-while-typing = true
-# Lights the terminal from the loaded theme: accent wash, bloom, cursor halo and trail, and a
-# dimmed unfocused state. Each effect has a strength constant at the top of the shader. The
+# A thin streak follows the cursor when it jumps, as it does to the new prompt after Enter. The
 # animation loop runs only in the focused terminal (custom-shader-animation default).
 custom-shader = shaders/tyrian.glsl
 
