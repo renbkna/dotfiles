@@ -3,7 +3,7 @@
 # is idempotent. It installs this machine's packages, applies dotfiles-system, enables the user
 # services, installs Myna, links the tyrian-night checkout's terminal and Zed themes, installs
 # the VSCodium extensions and sets the icon theme and GTK text rendering. Run it from any terminal, then again inside
-# Hyprland, where it also applies Noctalia's templates.
+# Umbriel or Hyprland, where it also applies Noctalia's templates.
 
 set -l dots ~/.config/dotfiles
 set -l tyrian ~/Projects/tyrian-night
@@ -99,16 +99,16 @@ gsettings set org.gnome.desktop.interface icon-theme $icons; or exit 1
 kwriteconfig6 --file kdeglobals --group Icons --key Theme $icons; or exit 1
 
 # GTK text. Manual rendering makes GTK4 honour the hinting setting; slight hinting is what lets
-# FreeType stem darkening (hyprland.lua) thicken GTK4's thin text. GTK3 uses the RGB smoothing;
+# FreeType stem darkening (FREETYPE_PROPERTIES in both compositor configs) thicken GTK4's thin text. GTK3 uses the RGB smoothing;
 # GTK4 always smooths in grayscale.
 gsettings set org.gnome.desktop.interface font-name 'Geist 10'; or exit 1
 gsettings set org.gnome.desktop.interface font-rendering manual; or exit 1
 gsettings set org.gnome.desktop.interface font-hinting slight; or exit 1
 gsettings set org.gnome.desktop.interface font-antialiasing rgba; or exit 1
 
-# The rest needs the running Hyprland session.
-if not set -q HYPRLAND_INSTANCE_SIGNATURE
-    echo "dotfiles-bootstrap: log into Hyprland and rerun this to finish"
+# The rest needs Noctalia, which runs inside a compositor session.
+if not set -q UMBRIEL_SOCKET; and not set -q HYPRLAND_INSTANCE_SIGNATURE
+    echo "dotfiles-bootstrap: log into Umbriel or Hyprland and rerun this to finish"
     exit 0
 end
 systemctl --user start noctalia.service; or exit 1
@@ -117,7 +117,11 @@ for attempt in (seq 20)
     noctalia msg theme-mode-get >/dev/null 2>&1; and break
     sleep 0.5
 end
-# Writes ~/.config/hypr/noctalia.lua, which hyprland.lua requires for border colours, and the
-# palette colour whose hook builds the icon theme (.local/bin/papirus-noctalia-folders).
+# Writes the palette files the compositor configs load (~/.config/hypr/noctalia.lua;
+# ~/.config/umbriel/noctalia.toml and focus-border.toml) and the palette colour whose hook builds
+# the icon theme (.local/bin/papirus-noctalia-folders). Umbriel reloads when an included file
+# changes; Hyprland has to be told.
 noctalia msg templates-apply; or exit 1
-hyprctl reload >/dev/null
+if set -q HYPRLAND_INSTANCE_SIGNATURE
+    hyprctl reload >/dev/null
+end

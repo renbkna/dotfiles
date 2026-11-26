@@ -3,8 +3,8 @@
 colour nearest Noctalia's primary colour.
 
 Noctalia's `papirus_folders` user template writes the primary colour to PRIMARY_FILE and runs
-this script after every palette change; Hyprland also runs it at start so folder icons a Papirus
-update adds or renames are picked up. Apart from its index the theme holds only symlinks into the
+this script after every palette change; each compositor config also runs it at start so folder
+icons a Papirus update adds or renames are picked up. Apart from its index the theme holds only symlinks into the
 system Papirus install. Papirus's papirus-folders tool was rejected because it either rewrites
 package-owned files (root) or copies the whole theme into $HOME.
 """
