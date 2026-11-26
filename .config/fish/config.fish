@@ -2,7 +2,16 @@ fish_add_path --path ~/.local/bin
 
 if status is-interactive
     # Shell integration
-    command -q starship; and starship init fish | source
+    if command -q starship
+        # Once a command runs, its prompt collapses to this: the blank line the full prompt also
+        # starts with (add_newline) and the status-coloured character.
+        function starship_transient_prompt_func
+            echo
+            starship module character $argv
+        end
+        starship init fish | source
+        enable_transience
+    end
     command -q direnv; and direnv hook fish | source
     command -q zoxide; and zoxide init fish --cmd cd | source
 
@@ -21,7 +30,15 @@ if status is-interactive
     command -q atuin; and atuin init fish | source
 
     # File listing
-    command -q eza; and alias ls 'eza --icons=auto --group-directories-first -1'
+    # Names are clickable links (OSC 8) on a terminal only, so pipes and (ls) stay plain text.
+    # eza's own --hyperlink=auto does not recognise Ghostty (eza 0.23.5).
+    if command -q eza
+        function ls --wraps eza --description 'eza, one entry per line'
+            set -l link
+            isatty stdout; and set link --hyperlink=always
+            eza --icons=auto --group-directories-first -1 $link $argv
+        end
+    end
 
     # Git
     abbr lg 'lazygit'
