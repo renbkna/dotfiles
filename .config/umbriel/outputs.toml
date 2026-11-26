@@ -1,0 +1,17 @@
+# Monitors matched by hardware identity so DRM connector reordering never breaks layout.
+# Each output has its own workspaces, so no workspace is assigned to a monitor here.
+
+[output."AOC Q27G3XMN 1APR9JA000769"]
+mode = "2560x1440@180.002"
+position = [0, 0]
+scale = 1.0
+# HDR stays off: automatic switching re-modeset this panel and blanked it each time a video went
+# fullscreen (seen on Hyprland, 2026-10-29), and the HDR400 panel gains little.
+hdr = "off"
+bit_depth = 10
+focus_at_startup = true
+
+[output."Chimei Innolux Corporation 0x1540 Unknown"]
+mode = "2560x1440@165.003"
+position = [2560, 288]
+scale = 1.25

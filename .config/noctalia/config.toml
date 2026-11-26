@@ -10,7 +10,7 @@ border = "outline_variant"
 border_width = 0.0
 capsule = true
 # Glass pills like Ghostty: the palette's surface colour at 80% with a hairline edge, blurred by
-# Hyprland. It follows the theme, so text stays readable over bright content and in light mode.
+# the compositor. It follows the theme, so text stays readable over bright content and in light mode.
 capsule_border = "outline_variant"
 capsule_border_width = 1.0
 capsule_fill = "surface"
@@ -294,7 +294,7 @@ temperature_night = 3900
 
 # One OSD, on the focused output. Track-change popups are off: the bar's media widget
 # already shows the current track, and short videos change it every few seconds.
-# Notifications: frosted glass like Ghostty (Hyprland blurs surfaces from half opacity up), on the focused
+# Notifications: frosted glass like Ghostty (the compositor blurs surfaces from half opacity up), on the focused
 # output only, 8 px from the screen edge.
 [notification]
 background_opacity = 0.8
@@ -303,7 +303,7 @@ offset_x = 8
 show_progress_bar = true
 
 [osd]
-# Same glass as Ghostty (80% opaque, blurred by Hyprland) and the notifications.
+# Same glass as Ghostty (80% opaque, blurred by the compositor) and the notifications.
 background_opacity = 0.8
 follow_focused_output = true
 
@@ -311,12 +311,14 @@ follow_focused_output = true
     media = false
 
 [plugins]
-enabled = [ "nightwatch75/file-search", "noctalia/notes" ]
+enabled = [ "nightwatch75/file-search", "noctalia/notes", "noctalia/umbriel-companion" ]
 
 [shell]
 font_family = "Geist"
 polkit_agent = true
 screen_time_enabled = true
+# Typing in Umbriel's overview opens the launcher with what was typed.
+umbriel_overview_type_to_launch_enabled = true
 
     [shell.greeter_sync]
     auto_sync = true
@@ -340,7 +342,7 @@ source = "wallpaper"
 wallpaper_scheme = "m3-monochrome"
 
     [theme.templates]
-    builtin_ids = [ "gtk4", "gtk3", "kcolorscheme", "hyprland", "luciole" ]
+    builtin_ids = [ "gtk4", "gtk3", "kcolorscheme", "hyprland", "umbriel", "luciole" ]
     community_ids = [ "discord" ]
 
         # Folder icons take the Papirus colour nearest the palette's primary; the script
@@ -349,6 +351,12 @@ wallpaper_scheme = "m3-monochrome"
         input_path = "templates/papirus-folders-primary"
         output_path = "$XDG_STATE_HOME/papirus-noctalia-folders/primary"
         post_hook = "\"$HOME/.local/bin/papirus-noctalia-folders\""
+
+        # Umbriel's focus cue, derived from the primary colour like the active_border in
+        # hypr/hyprland.lua. umbriel/config.toml includes the output after Noctalia's own file.
+        [theme.templates.user.umbriel_focus_border]
+        input_path = "templates/umbriel-focus-border.toml"
+        output_path = "$XDG_CONFIG_HOME/umbriel/focus-border.toml"
 
         # Foliate's reading theme follows the shell palette; Foliate loads it at startup.
         [theme.templates.user.foliate]

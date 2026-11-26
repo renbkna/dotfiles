@@ -1,0 +1,84 @@
+# Named scratchpads, window rules, and layer rules.
+
+# ==============================================================================
+# Scratchpads
+[[scratchpad]]
+name = "communication"
+spawn_when_empty = "equibop"
+proportional_size = true
+
+[[scratchpad]]
+name = "scratch"
+proportional_size = true
+
+# ==============================================================================
+# Window rules
+[[window_rule]]
+blur = true
+
+[[window_rule]]
+match.app_id = "^equibop$"
+default_scratchpad = "communication"
+
+[[window_rule]]
+match.app_id = "^dev\\.noctalia\\.luciole$"
+default_floating = true
+default_floating_size_px = { width = 1280, height = 820 }
+
+[[window_rule]]
+match.app_id = "^org\\.gnome\\.Nautilus$"
+default_floating = true
+default_floating_size_px = { width = 1280, height = 820 }
+
+[[window_rule]]
+match.app_id = "^dev\\.noctalia\\.Noctalia$"
+default_floating = true
+default_floating_size_px = { width = 1020, height = 900 }
+
+[[window_rule]]
+match.app_id = "^dev\\.noctalia\\.UmbrielSharePicker$"
+default_floating = true
+default_floating_size_px = { width = 800, height = 600 }
+
+[[window_rule]]
+match.app_id = "^anki$"
+default_floating = true
+
+[[window_rule]]
+match.app_id = "^btop-float$"
+default_floating = true
+default_floating_size_px = { width = 1280, height = 820 }
+
+[[window_rule]]
+match.title = "^(Picture-in-Picture|Picture in picture)$"
+default_floating = true
+default_maximize = false
+default_position = { x = 20, y = 20, anchor = "bottom_right" }
+
+[[window_rule]]
+match.title = "^notificationtoasts_.+_desktop"
+default_position = { x = 0, y = 0, anchor = "bottom_right" }
+default_focused = false
+default_pinned = true
+
+[[window_rule]]
+match.app_id = "^steam_app_.*$"
+confine_pointer = true
+
+# ==============================================================================
+# Layer rules — frosted glass over Noctalia and Ghostty quick terminal.
+[[layer_rule]]
+match.namespace = "^noctalia-(bar-[^\"]+|notification|dock|panel|attached-panel|osd|window-switcher|desktop-widget-[^\"]*)$"
+blur = true
+blur_ignore_alpha = 0.5
+blur_popups = true
+
+[[layer_rule]]
+match.namespace = "^noctalia-(notification|dock|panel|attached-panel|osd|window-switcher)$"
+blur_optimized = false
+
+[[layer_rule]]
+match.namespace = "^ghostty-quick-terminal$"
+blur = true
+blur_ignore_alpha = 0.5
+blur_optimized = false
