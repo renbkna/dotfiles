@@ -63,10 +63,6 @@
 "Mod+End" = "column-focus-last"
 "Mod+WheelUp" = "window-focus-left"
 "Mod+WheelDown" = "window-focus-right"
-# Pan the strip, also inside a column wider than the screen.
-"Mod+Shift+WheelUp" = "layout-scroll-left"
-"Mod+Shift+WheelDown" = "layout-scroll-right"
-"Mod+MouseMiddle" = "layout-scroll-drag"
 
 # Move columns & windows
 "Mod+Shift+Left" = "window-move-or-output-left"
