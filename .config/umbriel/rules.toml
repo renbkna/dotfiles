@@ -40,6 +40,11 @@ match.app_id = "^dev\\.noctalia\\.UmbrielSharePicker$"
 default_floating = true
 default_floating_size_px = { width = 800, height = 600 }
 
+# Browsers and the editor open at full width on every monitor.
+[[window_rule]]
+match.app_id = "^(zen|helium|dev\\.zed\\.Zed)$"
+default_scrolling_extent = 1.0
+
 [[window_rule]]
 match.app_id = "^anki$"
 default_floating = true

@@ -15,3 +15,7 @@ focus_at_startup = true
 mode = "2560x1440@165.003"
 position = [2560, 288]
 scale = 1.25
+
+# New columns fill the small panel; the AOC keeps the half-width default from config.toml.
+[output."Chimei Innolux Corporation 0x1540 Unknown".layout.scrolling]
+default_extent_fraction = 1.0
