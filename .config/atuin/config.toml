@@ -26,4 +26,4 @@ columns = ["time", "command"]
 syntax_highlight = true
 
 [theme]
-name = "tyrian-nocturne"
+name = "tyrian-indigo"

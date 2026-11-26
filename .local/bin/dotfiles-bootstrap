@@ -70,6 +70,7 @@ link_as $tyrian/terminal/fish/conf.d/$variant.fish ~/.config/fish/conf.d/tyrian-
 link_as $tyrian/terminal/fish/functions/fish_greeting.fish ~/.config/fish/functions/fish_greeting.fish; or exit 1
 link_as $tyrian/terminal/starship/$variant.toml ~/.config/starship.toml; or exit 1
 link_as $tyrian/terminal/atuin/themes/$variant.toml ~/.config/atuin/themes/$variant.toml; or exit 1
+link_as $tyrian/terminal/eza/themes/$variant.yml ~/.config/eza/theme.yml; or exit 1
 # Atuin picks its theme by the name in its own config, which must be the variant linked above.
 if not string match -rq '^name\s*=\s*"'$variant'"\s*$' <~/.config/atuin/config.toml
     echo "dotfiles-bootstrap: atuin config.toml needs [theme] name = \"$variant\"" >&2
