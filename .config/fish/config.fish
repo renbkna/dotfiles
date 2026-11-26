@@ -4,9 +4,13 @@ if status is-interactive
     # Shell integration
     if command -q starship
         # Once a command runs, its prompt collapses to this: the blank line the full prompt also
-        # starts with (add_newline) and the status-coloured character.
+        # starts with (add_newline), the prompt's margin rule in the theme's darkest ANSI colour,
+        # and the status-coloured character.
         function starship_transient_prompt_func
             echo
+            set_color black
+            echo -n ▎
+            set_color normal
             starship module character $argv
         end
         starship init fish | source
