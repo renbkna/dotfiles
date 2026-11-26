@@ -49,15 +49,14 @@
 "XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
 "XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
 
-# Focus: left and right cross to the next monitor at the edge of the strip, up and down cross to
-# the next workspace at the end of a column.
+# Focus: left and right cross to the next monitor at the edge of the strip.
 "Mod+Left" = "window-focus-or-output-left"
-"Mod+Down" = "window-focus-or-workspace-down"
-"Mod+Up" = "window-focus-or-workspace-up"
+"Mod+Down" = "window-focus-down"
+"Mod+Up" = "window-focus-up"
 "Mod+Right" = "window-focus-or-output-right"
 "Mod+H" = "window-focus-or-output-left"
-"Mod+J" = "window-focus-or-workspace-down"
-"Mod+K" = "window-focus-or-workspace-up"
+"Mod+J" = "window-focus-down"
+"Mod+K" = "window-focus-up"
 "Mod+L" = "window-focus-or-output-right"
 "Mod+Home" = "column-focus-first"
 "Mod+End" = "column-focus-last"
