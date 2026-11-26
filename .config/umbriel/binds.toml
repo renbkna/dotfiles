@@ -35,8 +35,8 @@
 "Alt+Print" = { action = "spawn noctalia msg screenshot-window", repeat = false }
 
 # Audio & brightness (safe while locked, routed through Noctalia OSD)
-"XF86AudioRaiseVolume" = { action = "spawn noctalia msg volume-up 3", allow_when_locked = true }
-"XF86AudioLowerVolume" = { action = "spawn noctalia msg volume-down 3", allow_when_locked = true }
+"XF86AudioRaiseVolume" = { action = "spawn noctalia msg volume-up", allow_when_locked = true }
+"XF86AudioLowerVolume" = { action = "spawn noctalia msg volume-down", allow_when_locked = true }
 "XF86AudioMute" = { action = "spawn noctalia msg volume-mute", allow_when_locked = true, repeat = false }
 "XF86AudioMicMute" = { action = "spawn noctalia msg mic-mute", allow_when_locked = true, repeat = false }
 "XF86AudioPlay" = { action = "spawn noctalia msg media toggle", allow_when_locked = true, repeat = false }
@@ -58,6 +58,7 @@
 "Mod+J" = "window-focus-down"
 "Mod+K" = "window-focus-up"
 "Mod+L" = "window-focus-or-output-right"
+"Mod+F1" = "window-focus-next"
 "Mod+Home" = "column-focus-first"
 "Mod+End" = "column-focus-last"
 "Mod+WheelUp" = "window-focus-left"
