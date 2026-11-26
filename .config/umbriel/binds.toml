@@ -23,7 +23,7 @@
 "Mod+Q" = { action = "window-close", repeat = false }
 "Mod+Slash" = { action = "cheatsheet-toggle", repeat = false }
 "Mod+Alt+L" = { action = "spawn noctalia msg session lock", repeat = false }
-"Mod+Shift+E" = "session-quit"
+"Mod+Escape" = "session-quit"
 "Mod+Shift+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }
 # Any input powers the monitors on again.
 "Mod+Shift+P" = { action = "dpms-off", repeat = false }
@@ -78,12 +78,14 @@
 # Scrolling columns, stacking, tabs & overview (native Umbriel workflow)
 "Mod+R" = "window-cycle-primary-extent"
 "Mod+Shift+R" = "window-cycle-primary-extent-back"
-"Mod+Minus" = "window-modify-primary-extent -0.04"
-"Mod+Equal" = "window-modify-primary-extent +0.04"
-"Mod+Ctrl+Minus" = "window-modify-secondary-extent -0.04"
-"Mod+Ctrl+Equal" = "window-modify-secondary-extent +0.04"
-"Mod+Comma" = "window-consume-or-expel-left"
-"Mod+Period" = "window-consume-or-expel-right"
+"Mod+Minus" = "window-modify-primary-extent -0.02"
+"Mod+Equal" = "window-modify-primary-extent +0.02"
+"Mod+Ctrl+Minus" = "window-modify-secondary-extent -0.02"
+"Mod+Ctrl+Equal" = "window-modify-secondary-extent +0.02"
+"Mod+Comma" = "window-consume-left"
+"Mod+Period" = "window-consume-right"
+"Mod+Ctrl+Comma" = "window-consume-from-left"
+"Mod+Ctrl+Period" = "window-consume-from-right"
 "Mod+W" = { action = "column-toggle-tabbed", repeat = false }
 "Mod+Alt+Right" = "column-focus-tab-next"
 "Mod+Alt+Left" = "column-focus-tab-previous"

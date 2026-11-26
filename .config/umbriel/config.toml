@@ -24,7 +24,7 @@ FREETYPE_PROPERTIES = "autofitter:no-stem-darkening=0 cff:no-stem-darkening=0"
 [input.keyboard]
 layout = "de,tr"
 options = "grp:alt_shift_toggle"
-repeat_delay = 250
+repeat_delay = 300
 numlock_toggle = true
 
 [input.touchpad]
