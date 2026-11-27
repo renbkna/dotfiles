@@ -10,23 +10,27 @@ worktree (`hook.cargo-build-seed.event = post-checkout`, `.command =
 "$HOME/.local/bin/cargo-build-dir" seed`). Claude Code makes its worktrees without running git
 hooks, so its own hooks run it there (`claude-hooks seed-worktree`, in ~/.claude/hooks). By hand,
 in a new worktree: `cargo-build-dir seed 0000000000000000000000000000000000000000 HEAD 1`. When
-git creates a linked worktree whose root holds a Cargo workspace, it copies the repository's kept
-copy (below), or the main checkout's build directory where nothing is kept yet, into the new
-worktree's with `cp -a --reflink=always`. The copy shares disk blocks
-and keeps mtimes, so Cargo finds every dependency fresh and rebuilds only the workspace's own
-crates, whose checked-out sources are newer. Measured on 7 November 2026 with
+git creates a linked worktree, then for each Cargo workspace it tracks, it copies that
+workspace's kept copy (below), or its build directory in the main checkout where nothing is kept
+yet, into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks and keeps
+mtimes, so Cargo finds every dependency fresh; where it compares times it rebuilds the
+workspace's own crates, whose checked-out sources are newer, and where it compares contents
+(`build.fingerprint` in ~/.cargo/config.toml, on a nightly toolchain) it finds those fresh too. Measured on 7 November 2026 with
 `cargo check -j 1 --workspace --all-targets`: Crabling 4m16s cold against 1m40s seeded (331 of
 375 units fresh), stockiboh 55 s against 30 s. A plain copy loses the mtimes and rebuilds
 everything. It never overwrites a build directory that exists, and it fails rather than byte-copy
 when the filesystem refuses a reflink. A copy taken while the main checkout builds may hold
-half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace whose
-manifest is not at the worktree's root is not seeded. Seeding Crabling's 23 GB, 29,284-entry
-build directory took 17.5 s on 9 November 2026, worktree checkout included.
+half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace is found
+by its tracked manifest, at the root or below it (the hooks crate of ~/.claude, a fuzz crate
+beside its workspace), and is seeded from the workspace at the same place in the main checkout.
+Seeding Crabling's 23 GB, 29,284-entry build directory took 17.5 s on 9 November 2026, worktree
+checkout included.
 
 `keep` takes git's `post-merge` argument (`hook.cargo-build-keep.event = post-merge`). After a
-merge in a main checkout whose root holds a Cargo workspace, it copies the build directory of a
+merge in a main checkout, for each Cargo workspace it tracks, it copies the build directory of a
 linked worktree that stands at the merged commit on a branch, the worktree that just landed, to
-the repository's kept copy: main's build directory's path with KEPT added. A detached worktree
+that workspace's kept copy: its build directory in the main checkout, with KEPT added to the
+path. A detached worktree
 there is a scratch copy of the commit, built for something else, and is passed over. Where no
 worktree stands there (a pull, a merge of a branch without a worktree) the kept copy stays as it
 is. Seeds come
@@ -114,10 +118,10 @@ def locked(directory: Path, operation: int) -> Iterator[bool]:
         os.close(descriptor)
 
 
-def metadata(manifest: Path) -> dict | None:
+def metadata(manifest: Path, say: bool = True) -> dict | None:
     """The workspace metadata of `manifest`, as that workspace's own Cargo resolves it: run from
     the manifest's directory, so rustup picks the toolchain the workspace pins, and never
-    installing one. None, with the reason on stderr, when Cargo cannot read it."""
+    installing one. None when Cargo cannot read it, with the reason on stderr where `say`."""
     result = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline",
          "--manifest-path", str(manifest)],
@@ -127,8 +131,9 @@ def metadata(manifest: Path) -> dict | None:
         text=True,
     )
     if result.returncode:
-        reason = next(iter(result.stderr.strip().splitlines()), "no output")
-        print(f"cargo-build-dir: skipped {manifest}: {reason}", file=sys.stderr)
+        if say:
+            reason = next(iter(result.stderr.strip().splitlines()), "no output")
+            print(f"cargo-build-dir: skipped {manifest}: {reason}", file=sys.stderr)
         return None
     return json.loads(result.stdout)
 
@@ -205,13 +210,24 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
 
-def build_directory(worktree: Path) -> Path | None:
-    """The build directory of the workspace whose manifest is at `worktree`'s root."""
-    manifest = worktree / "Cargo.toml"
-    if not manifest.is_file() or (found := metadata(manifest)) is None:
-        return None
-    directory = found.get("build_directory")
-    return Path(directory) if directory else None
+def workspaces(checkout: Path) -> dict[Path, Path]:
+    """The build directory of each Cargo workspace `checkout` tracks a manifest of, by the
+    workspace root's path from the checkout's top, so a workspace of one checkout is found at the
+    same key in another. Any member's metadata names its whole workspace, so the rest of its
+    members are skipped. A manifest below the top that Cargo refuses is passed over in silence: a
+    crate kept in the tree as a path dependency is no workspace (Image2TextArt's `third_party`)."""
+    tracked = git("-C", str(checkout), "ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml")
+    answered: set[Path] = set()
+    found: dict[Path, Path] = {}
+    for manifest in sorted(checkout / name for name in tracked.split("\0") if name):
+        if manifest in answered:
+            continue
+        if (workspace := metadata(manifest, say=manifest.parent == checkout)) is None:
+            continue
+        answered.update(Path(package["manifest_path"]) for package in workspace["packages"])
+        if directory := workspace.get("build_directory"):
+            found[Path(workspace["workspace_root"]).relative_to(checkout)] = Path(directory)
+    return found
 
 
 def worktrees() -> list[tuple[Path, str | None, bool]]:
@@ -245,10 +261,22 @@ def seed(previous_head: str) -> None:
         return
     worktree = Path(git("rev-parse", "--show-toplevel").strip())
     main = worktrees()[0][0]
-    if worktree == main or (target := build_directory(worktree)) is None or target.exists():
+    if worktree == main:
         return
-    if (built := build_directory(main)) is None:
+    targets = {
+        place: target for place, target in workspaces(worktree).items() if not target.exists()
+    }
+    if not targets:
         return
+    sources = workspaces(main)
+    for place, target in targets.items():
+        if (built := sources.get(place)) is not None:
+            seed_one(target, built)
+
+
+def seed_one(target: Path, built: Path) -> None:
+    """Seed the build directory `target` from the kept copy of `built`, its workspace's build
+    directory in the main checkout, or from `built` itself where nothing is kept yet."""
     root = store()
     root.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f"{target.name}.seeding")
@@ -274,19 +302,23 @@ def keep() -> None:
     (main, merged, _), *linked = worktrees()
     if merged is None or Path(git("rev-parse", "--show-toplevel").strip()) != main:
         return
-    if (built := build_directory(main)) is None:
+    landed = [worktree for worktree, head, on_branch in linked if head == merged and on_branch]
+    if not landed or not (sources := workspaces(main)):
         return
-    landed = [
-        found
-        for worktree, head, on_branch in linked
-        if head == merged
-        and on_branch
-        and (found := build_directory(worktree)) is not None
-        and (found / TAG).is_file()
-    ]
-    if not landed:
-        return
-    source = max(landed, key=last_change)
+    built_there = [workspaces(worktree) for worktree in landed]
+    for place, built in sources.items():
+        candidates = [
+            found
+            for there in built_there
+            if (found := there.get(place)) is not None and (found / TAG).is_file()
+        ]
+        if candidates:
+            keep_one(built, max(candidates, key=last_change))
+
+
+def keep_one(built: Path, source: Path) -> None:
+    """Make `source`, a landed worktree's build directory, the kept copy of `built`, its
+    workspace's build directory in the main checkout."""
     kept = built.with_name(built.name + KEPT)
     partial = kept.with_name(f"{kept.name}.keeping-{os.getpid()}")
     replaced = kept.with_name(f"{kept.name}.replaced-{os.getpid()}")

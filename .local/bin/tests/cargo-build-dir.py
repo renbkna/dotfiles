@@ -206,6 +206,33 @@ class Keep(Sandbox):
         self.keep(self.worktree)
         self.assertFalse(self.kept.exists())
 
+    def test_a_workspace_below_the_root_is_kept_and_seeded_at_its_own_place(self) -> None:
+        below = self.main / "tools" / "below"
+        (below / "src").mkdir(parents=True)
+        (below / "Cargo.toml").write_text(
+            '[package]\nname = "below"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n'
+        )
+        (below / "src" / "lib.rs").write_text("")
+        self.run_in(self.main, "git", "add", "tools")
+        self.run_in(self.main, "git", "commit", "-q", "-m", "a crate below the root")
+        landed = self.main / ".claude" / "worktrees" / "landed"
+        self.run_in(self.main, "git", "worktree", "add", "-q", str(landed))
+        self.build(self.build_directory(self.main / "tools" / "below"), "main's own\n")
+        self.build(self.build_directory(landed / "tools" / "below"), "landed below\n")
+        self.build(self.build_directory(landed), "landed at the root\n")
+        self.keep(self.main)
+        next_one = self.main / ".claude" / "worktrees" / "next"
+        self.run_in(self.main, "git", "worktree", "add", "-q", str(next_one))
+        seeded = self.seed(next_one)
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        self.assertEqual(
+            (self.build_directory(next_one / "tools" / "below") / "debug" / "unit").read_text(),
+            "landed below\n",
+        )
+        self.assertEqual(
+            (self.build_directory(next_one) / "debug" / "unit").read_text(), "landed at the root\n"
+        )
+
     def test_a_bare_repository_with_a_work_tree_set_is_left_alone(self) -> None:
         # The shape of a dotfiles repository: git lists it as bare, with no commit.
         bare = self.root / "bare.git"
