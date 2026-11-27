@@ -197,6 +197,15 @@ class Keep(Sandbox):
         self.keep(self.worktree)
         self.assertFalse(self.kept.exists())
 
+    def test_a_bare_repository_with_a_work_tree_set_is_left_alone(self) -> None:
+        # The shape of a dotfiles repository: git lists it as bare, with no commit.
+        bare = self.root / "bare.git"
+        self.run_in(self.root, "git", "init", "-q", "--bare", str(bare))
+        self.env |= {"GIT_DIR": str(bare), "GIT_WORK_TREE": str(self.home)}
+        self.keep(self.home)
+        self.assertEqual(self.seed(self.home).returncode, 0)
+        self.assertFalse(self.kept.exists())
+
     def test_clean_spares_a_live_repositorys_kept_copy_and_deletes_a_gone_ones(self) -> None:
         gone = self.store / "zz" / "0123456789abcd.kept"
         # Past the hour an orphan is given, far inside the days an idle directory is.

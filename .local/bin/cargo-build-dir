@@ -212,14 +212,13 @@ def build_directory(worktree: Path) -> Path | None:
     return Path(directory) if directory else None
 
 
-def worktrees() -> list[tuple[Path, str]]:
+def worktrees() -> list[tuple[Path, str | None]]:
     """Each working tree of the repository with the commit it stands at, the main one first, as
-    `git worktree list` orders them."""
+    `git worktree list` orders them. A bare repository is listed first, with no commit."""
     found = []
     for block in git("worktree", "list", "--porcelain").strip().split("\n\n"):
         fields = dict(line.partition(" ")[::2] for line in block.splitlines())
-        if "HEAD" in fields:
-            found.append((Path(fields["worktree"]), fields["HEAD"]))
+        found.append((Path(fields["worktree"]), fields.get("HEAD")))
     return found
 
 
@@ -270,7 +269,7 @@ def seed(previous_head: str) -> None:
 
 def keep() -> None:
     (main, merged), *linked = worktrees()
-    if Path(git("rev-parse", "--show-toplevel").strip()) != main:
+    if merged is None or Path(git("rev-parse", "--show-toplevel").strip()) != main:
         return
     if (built := build_directory(main)) is None:
         return
