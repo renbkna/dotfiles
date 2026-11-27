@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Logs, each minute, the fewest free blocks of 32 kB or more the kernel had.
+
+nvidia-open asks for one such block (order 3) on every atomic commit and invokes the OOM killer
+when none is free; both kills of 26 November 2026 came with none in the Normal and DMA32 zones
+(~/.claude/MEMORY.md, "Hybrid GPU Setup"). The containment is three vm.* values that
+dotfiles-system writes to /etc/sysctl.d/90-order3-reserve.conf. This log lets a change to them be
+judged by the margin it leaves under normal work, not by waiting for a kill.
+
+  order3-watch run     sample every INTERVAL seconds and append one line per minute to LOG
+                       (order3-watch.service)
+  order3-watch report  per day and per setting of the three values: the minutes logged, the
+                       lowest counts, and the minute of the Normal zone's lowest
+
+LOG is tab-separated under a header (FIELDS): the minute, the three values as that minute ended,
+the fewest blocks in the Normal and in the DMA32 zone, the least MemFree in kB, and the samples
+taken. It grows by about 90 kB a day and nothing trims it: it exists until the reserve's size is
+settled.
+
+Stated limits: the minute a stop interrupts is not written; a line torn by a power cut makes
+"report" fail naming it, and deleting that line repairs the log.
+
+Remove: "systemctl --user disable --now order3-watch.service", then delete the unit, this script,
+tests/order3-watch.py, LOG's folder, and the unit's name in dotfiles-bootstrap.
+"""
+
+import argparse
+import os
+import sys
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, fields
+from datetime import datetime
+from pathlib import Path
+
+INTERVAL = 2.0
+# 32 kB in 4 kB pages.
+ORDER = 3
+PROC = Path("/proc")
+LOG = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "order3-watch"
+    / "minutes.tsv"
+)
+
+
+@dataclass(frozen=True)
+class Sample:
+    normal: int
+    dma32: int
+    memfree_kb: int
+
+    def lowest(self, other: "Sample") -> "Sample":
+        return Sample(
+            min(self.normal, other.normal),
+            min(self.dma32, other.dma32),
+            min(self.memfree_kb, other.memfree_kb),
+        )
+
+
+@dataclass(frozen=True)
+class Settings:
+    min_free_kbytes: int
+    watermark_scale_factor: int
+    compaction_proactiveness: int
+
+
+@dataclass(frozen=True)
+class Minute:
+    minute: str
+    settings: Settings
+    low: Sample
+    samples: int
+
+
+FIELDS = (
+    "minute",
+    *(field.name for field in fields(Settings)),
+    *(field.name for field in fields(Sample)),
+    "samples",
+)
+
+
+def blocks(buddyinfo: str, zone: str) -> int:
+    """The free blocks of ORDER and up in "zone", over every node.
+
+    A line of /proc/buddyinfo is "Node <n>, zone <name> <free blocks of order 0> <of order 1> ...".
+    """
+    total = 0
+    found = False
+    for line in buddyinfo.splitlines():
+        _, _, _, name, *counts = line.split()
+        if name == zone:
+            found = True
+            total += sum(int(count) for count in counts[ORDER:])
+    if not found:
+        raise ValueError(f"no zone {zone} in buddyinfo")
+    return total
+
+
+def memfree_kb(meminfo: str) -> int:
+    for line in meminfo.splitlines():
+        key, value, *_ = line.split()
+        if key == "MemFree:":
+            return int(value)
+    raise ValueError("no MemFree in meminfo")
+
+
+def sample(proc: Path) -> Sample:
+    buddyinfo = (proc / "buddyinfo").read_text()
+    return Sample(
+        blocks(buddyinfo, "Normal"),
+        blocks(buddyinfo, "DMA32"),
+        memfree_kb((proc / "meminfo").read_text()),
+    )
+
+
+def settings(proc: Path) -> Settings:
+    return Settings(
+        *(int((proc / "sys/vm" / field.name).read_text()) for field in fields(Settings))
+    )
+
+
+def lows(samples: Iterable[tuple[str, Sample]]) -> Iterator[tuple[str, Sample, int]]:
+    """Each minute's lowest values and sample count, given once the next minute's first sample
+    arrives; the last minute of "samples" is not given."""
+    current: tuple[str, Sample, int] | None = None
+    for minute, taken in samples:
+        if current is None or current[0] != minute:
+            if current is not None:
+                yield current
+            current = (minute, taken, 1)
+        else:
+            current = (minute, current[1].lowest(taken), current[2] + 1)
+
+
+def sampling(proc: Path) -> Iterator[tuple[str, Sample]]:
+    while True:
+        yield datetime.now().strftime("%Y-%m-%dT%H:%M"), sample(proc)
+        time.sleep(INTERVAL)
+
+
+def row(minute: Minute) -> str:
+    values = (
+        minute.minute,
+        *(getattr(minute.settings, field.name) for field in fields(Settings)),
+        *(getattr(minute.low, field.name) for field in fields(Sample)),
+        minute.samples,
+    )
+    return "\t".join(str(value) for value in values) + "\n"
+
+
+def parsed(number: int, line: str) -> Minute:
+    """The minute a log line holds; "number" is the line's, for the error."""
+    values = line.split("\t")
+    try:
+        minute, *numbers = values
+        datetime.strptime(minute, "%Y-%m-%dT%H:%M")
+        min_free, scale, compaction, normal, dma32, memfree, samples = map(int, numbers)
+    except ValueError:
+        raise SystemExit(f"order3-watch: {LOG} line {number} is not a minute's line") from None
+    return Minute(
+        minute, Settings(min_free, scale, compaction), Sample(normal, dma32, memfree), samples
+    )
+
+
+def run() -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    if not LOG.exists() or LOG.stat().st_size == 0:
+        LOG.write_text("\t".join(FIELDS) + "\n")
+    for minute, low, count in lows(sampling(PROC)):
+        with LOG.open("a") as log:
+            log.write(row(Minute(minute, settings(PROC), low, count)))
+
+
+def report() -> None:
+    if not LOG.exists():
+        raise SystemExit(f"order3-watch: no log at {LOG}")
+    header, *lines = LOG.read_text().splitlines()
+    if header.split("\t") != list(FIELDS):
+        raise SystemExit(f"order3-watch: {LOG} line 1 is not the header")
+    groups: dict[tuple[str, Settings], list[Minute]] = {}
+    for number, line in enumerate(lines, start=2):
+        minute = parsed(number, line)
+        groups.setdefault((minute.minute[:10], minute.settings), []).append(minute)
+    table = [
+        (
+            "day",
+            *(field.name for field in fields(Settings)),
+            "minutes",
+            "normal",
+            "at",
+            "dma32",
+            "memfree_mb",
+        )
+    ]
+    for (day, setting), minutes in groups.items():
+        lowest = min(minutes, key=lambda minute: minute.low.normal)
+        table.append(
+            (
+                day,
+                *(str(getattr(setting, field.name)) for field in fields(Settings)),
+                str(len(minutes)),
+                str(lowest.low.normal),
+                lowest.minute[11:],
+                str(min(minute.low.dma32 for minute in minutes)),
+                str(min(minute.low.memfree_kb for minute in minutes) // 1024),
+            )
+        )
+    widths = [max(len(line[column]) for line in table) for column in range(len(table[0]))]
+    for line in table:
+        print("  ".join(cell.rjust(width) for cell, width in zip(line, widths, strict=True)))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("command", choices=("run", "report"))
+    command: str = parser.parse_args().command
+    if command == "run":
+        run()
+    else:
+        report()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

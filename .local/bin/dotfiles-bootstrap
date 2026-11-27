@@ -15,7 +15,7 @@ if not ~/.local/bin/dotfiles-system --check >/dev/null
 end
 systemctl --user daemon-reload; or exit 1
 systemctl --user enable noctalia.service monthly-trash-clean.timer cargo-build-clean.timer \
-    gamemoded.service filter-chain.service sccache.service; or exit 1
+    gamemoded.service filter-chain.service sccache.service order3-watch.service; or exit 1
 
 # Myna, the terminal and editor font: the AUR package lags at 1.0, so the pinned 2.0 beta
 # release (OFL-1.1) is installed from upstream and verified against its checksum.

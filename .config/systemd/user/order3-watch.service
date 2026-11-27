@@ -1,0 +1,11 @@
+[Unit]
+Description=Log each minute's fewest free 32 kB blocks (the order-3 containment's margin)
+
+[Service]
+ExecStart=%h/.local/bin/order3-watch run
+Restart=on-failure
+RestartSec=5
+Nice=19
+
+[Install]
+WantedBy=default.target
