@@ -8,8 +8,10 @@
 #   - btrfs dynamic and periodic reclaim of empty data chunks on the root filesystem
 #   - free-memory reserve and background compaction that keep order-3 blocks free for nvidia-open
 #
-#   sudo dotfiles-system     apply what is missing
-#   dotfiles-system --check  report what would change, without root; exits 1 if anything would
+#   sudo ~/.local/bin/dotfiles-system  apply what is missing (sudo's own PATH leaves ~/.local/bin
+#                                      out, so the bare name isn't found)
+#   dotfiles-system --check            report what would change, without root; exits 1 if anything
+#                                      would
 #
 # Revert: delete /etc/tmpfiles.d/thp.conf, /etc/tmpfiles.d/btrfs-reclaim.conf and
 # /etc/sysctl.d/90-order3-reserve.conf (the kernel's own values return at the next boot), remove
