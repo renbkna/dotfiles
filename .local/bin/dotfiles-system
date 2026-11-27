@@ -6,11 +6,13 @@
 #     with the boot images rebuilt whenever that configuration changes
 #   - transparent hugepages in madvise mode
 #   - btrfs dynamic and periodic reclaim of empty data chunks on the root filesystem
+#   - free-memory reserve and background compaction that keep order-3 blocks free for nvidia-open
 #
 #   sudo dotfiles-system     apply what is missing
 #   dotfiles-system --check  report what would change, without root; exits 1 if anything would
 #
-# Revert: delete /etc/tmpfiles.d/thp.conf and /etc/tmpfiles.d/btrfs-reclaim.conf, remove
+# Revert: delete /etc/tmpfiles.d/thp.conf, /etc/tmpfiles.d/btrfs-reclaim.conf and
+# /etc/sysctl.d/90-order3-reserve.conf (the kernel's own values return at the next boot), remove
 # `plymouth` from HOOKS in /etc/mkinitcpio.conf and `splash` from KERNEL_CMDLINE in
 # /etc/default/limine, run limine-mkinitcpio, and enable another display manager.
 set -euo pipefail
@@ -60,6 +62,24 @@ reclaim_apply() {
 	systemd-tmpfiles --create "$reclaim_path"
 }
 ensure "btrfs root reclaims empty data chunks" reclaim_set reclaim_apply
+
+# nvidia-open allocates an order-3 block (32 kB) on every atomic commit and invokes the OOM killer
+# when none is free, which builds reach while gigabytes stay reclaimable (~/.claude/MEMORY.md,
+# "Hybrid GPU Setup"). Containment until NVIDIA PR #1525 ships: the kernel keeps about 0.5 GB free,
+# starts background reclaim about 300 MB above that, and compacts in the background. Costs up to
+# about 1 GB of file cache. An earlier containment set only at runtime was lost at the reboot of
+# 2026-11-08, and the kills came back.
+reserve_path=/etc/sysctl.d/90-order3-reserve.conf
+reserve=$(printf '%s\n' \
+	'vm.min_free_kbytes = 524288' \
+	'vm.watermark_scale_factor = 200' \
+	'vm.compaction_proactiveness = 20')
+reserve_set() { [[ -f $reserve_path && $(<"$reserve_path") == "$reserve" ]]; }
+reserve_apply() {
+	install -Dm644 /dev/stdin "$reserve_path" <<<"$reserve"
+	sysctl --quiet --load="$reserve_path"
+}
+ensure "kernel keeps order-3 blocks free" reserve_set reserve_apply
 
 # Plymouth must start before the root filesystem is mounted, right after systemd or udev.
 hook_set() { grep -Eq '^HOOKS=\(.*\<plymouth\>' /etc/mkinitcpio.conf; }
