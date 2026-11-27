@@ -192,6 +192,15 @@ class Keep(Sandbox):
         self.keep(self.main)
         self.assertFalse(self.kept.exists())
 
+    def test_a_detached_worktree_at_the_merged_commit_is_passed_over(self) -> None:
+        self.build(self.target, "landed\n")
+        scratch = self.root / "scratch"
+        self.run_in(self.main, "git", "worktree", "add", "-q", "--detach", str(scratch))
+        # Built last, so the newer of the two.
+        self.build(self.build_directory(scratch), "scratch\n")
+        self.keep(self.main)
+        self.assertEqual((self.kept / "debug" / "unit").read_text(), "landed\n")
+
     def test_a_merge_inside_a_linked_worktree_keeps_nothing(self) -> None:
         self.build(self.target, "landed\n")
         self.keep(self.worktree)

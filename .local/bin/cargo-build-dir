@@ -25,9 +25,11 @@ build directory took 17.5 s on 9 November 2026, worktree checkout included.
 
 `keep` takes git's `post-merge` argument (`hook.cargo-build-keep.event = post-merge`). After a
 merge in a main checkout whose root holds a Cargo workspace, it copies the build directory of a
-linked worktree that stands at the merged commit, the worktree that just landed, to the
-repository's kept copy: main's build directory's path with KEPT added. Where no worktree stands
-there (a pull, a merge of a branch without a worktree) the kept copy stays as it is. Seeds come
+linked worktree that stands at the merged commit on a branch, the worktree that just landed, to
+the repository's kept copy: main's build directory's path with KEPT added. A detached worktree
+there is a scratch copy of the commit, built for something else, and is passed over. Where no
+worktree stands there (a pull, a merge of a branch without a worktree) the kept copy stays as it
+is. Seeds come
 from the kept copy because nothing builds a main checkout that only receives landings: on
 27 November 2026 byblos's main build was five days and 21 lockfile changes old, and a new
 worktree's first gate compiled up to 155 of its dependencies again. Main's own build directory is
@@ -212,13 +214,14 @@ def build_directory(worktree: Path) -> Path | None:
     return Path(directory) if directory else None
 
 
-def worktrees() -> list[tuple[Path, str | None]]:
-    """Each working tree of the repository with the commit it stands at, the main one first, as
-    `git worktree list` orders them. A bare repository is listed first, with no commit."""
+def worktrees() -> list[tuple[Path, str | None, bool]]:
+    """Each working tree of the repository with the commit it stands at and whether it is on a
+    branch, the main one first, as `git worktree list` orders them. A bare repository is listed
+    first, with no commit."""
     found = []
     for block in git("worktree", "list", "--porcelain").strip().split("\n\n"):
         fields = dict(line.partition(" ")[::2] for line in block.splitlines())
-        found.append((Path(fields["worktree"]), fields.get("HEAD")))
+        found.append((Path(fields["worktree"]), fields.get("HEAD"), "branch" in fields))
     return found
 
 
@@ -268,15 +271,16 @@ def seed(previous_head: str) -> None:
 
 
 def keep() -> None:
-    (main, merged), *linked = worktrees()
+    (main, merged, _), *linked = worktrees()
     if merged is None or Path(git("rev-parse", "--show-toplevel").strip()) != main:
         return
     if (built := build_directory(main)) is None:
         return
     landed = [
         found
-        for worktree, head in linked
+        for worktree, head, on_branch in linked
         if head == merged
+        and on_branch
         and (found := build_directory(worktree)) is not None
         and (found / TAG).is_file()
     ]
