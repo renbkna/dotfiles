@@ -67,13 +67,15 @@ ensure "btrfs root reclaims empty data chunks" reclaim_set reclaim_apply
 
 # nvidia-open allocates an order-3 block (32 kB) on every atomic commit and invokes the OOM killer
 # when none is free, which builds reach while gigabytes stay reclaimable (~/.claude/MEMORY.md,
-# "Hybrid GPU Setup"). Containment until NVIDIA PR #1525 ships: the kernel keeps about 0.5 GB free,
-# starts background reclaim about 300 MB above that, and compacts in the background. Costs up to
-# about 1 GB of file cache. An earlier containment set only at runtime was lost at the reboot of
-# 2026-11-08, and the kills came back.
+# "Hybrid GPU Setup"). Containment until NVIDIA PR #1525 ships: the kernel keeps about 0.25 GB
+# free, starts background reclaim about 300 MB above that, and compacts in the background. Costs up
+# to about 0.8 GB of file cache. With 0.5 GB kept free no kill came in 10 hours of builds
+# (2026-11-26 to 27); Ren halved it on 2026-11-27, and what 0.25 GB holds is not measured. An
+# earlier containment set only at runtime was lost at the reboot of 2026-11-08, and the kills came
+# back.
 reserve_path=/etc/sysctl.d/90-order3-reserve.conf
 reserve=$(printf '%s\n' \
-	'vm.min_free_kbytes = 524288' \
+	'vm.min_free_kbytes = 262144' \
 	'vm.watermark_scale_factor = 200' \
 	'vm.compaction_proactiveness = 20')
 reserve_set() { [[ -f $reserve_path && $(<"$reserve_path") == "$reserve" ]]; }
