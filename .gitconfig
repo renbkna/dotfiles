@@ -48,8 +48,14 @@
 [rebase]
 	autoStash = true
 	updateRefs = true
-# A new worktree's Cargo build directory starts as a reflink copy of its main checkout's;
+# A new worktree's Cargo build directory starts as a reflink copy of the build of the last
+# worktree that landed (of its main checkout's before the first landing);
 # cargo-build-dir seed acts only when the previous head is the null OID (a new worktree).
 [hook "cargo-build-seed"]
 	event = post-checkout
 	command = \"$HOME/.local/bin/cargo-build-dir\" seed
+# After a merge in a main checkout, cargo-build-dir keep copies the build directory of the
+# worktree standing at the merged commit, for those seeds.
+[hook "cargo-build-keep"]
+	event = post-merge
+	command = \"$HOME/.local/bin/cargo-build-dir\" keep

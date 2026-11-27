@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""`cargo-build-dir`'s seed and clean sharing one store: `clean` must not delete what a running
-seed is making, and must still delete leftovers once no seed runs.
+"""`cargo-build-dir`'s seed, keep and clean sharing one store: `clean` must not delete what a
+running seed is making, and must still delete leftovers once no seed runs; `keep` gives the next
+seed the build of the worktree that landed, and `clean` spares that copy while its repository
+lives.
 
 Each test runs the real script in a sandbox: HOME, CARGO_HOME (with its own build-dir store) and
 git's config all point under a temporary directory outside the user's home, so neither the user's
@@ -16,6 +18,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -34,7 +37,7 @@ find "$4" -type d -exec touch -d @1 {{}} +
 """
 
 
-class SeedAndClean(unittest.TestCase):
+class Sandbox(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
@@ -97,16 +100,18 @@ class SeedAndClean(unittest.TestCase):
         )
         cp.chmod(0o755)
 
-    def seed(self) -> subprocess.CompletedProcess[str]:
+    def seed(self, worktree: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [str(SCRIPT), *NEW_CHECKOUT],
-            cwd=self.worktree,
+            cwd=worktree or self.worktree,
             env=self.env,
             capture_output=True,
             text=True,
             timeout=120,
         )
 
+
+class SeedAndClean(Sandbox):
     def test_clean_spares_the_partial_copy_of_a_running_seed(self) -> None:
         self.stand_in_cp()
         seeded = self.seed()
@@ -135,6 +140,74 @@ class SeedAndClean(unittest.TestCase):
         self.assertFalse(partial.exists(), cleaned.stdout)
         self.assertFalse(empty.exists(), cleaned.stdout)
         self.assertTrue(self.build_directory(self.main).is_dir(), "the live source stays")
+
+
+class Keep(Sandbox):
+    """The worktree made in setUp stands at main's commit, as one that has just landed does."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.stand_in_cp()
+        self.built = self.build_directory(self.main)
+        self.kept = self.built.with_name(f"{self.built.name}.kept")
+
+    def build(self, directory: Path, unit: str) -> None:
+        (directory / "debug").mkdir(parents=True)
+        (directory / TAG_FILE).write_text(TAG)
+        (directory / "debug" / "unit").write_text(unit)
+
+    def keep(self, checkout: Path) -> subprocess.CompletedProcess[str]:
+        # post-merge's one argument: whether the merge was a squash.
+        return self.run_in(checkout, str(SCRIPT), "keep", "0")
+
+    def leftovers(self) -> list[str]:
+        return [
+            path.name
+            for path in self.kept.parent.iterdir()
+            if path.name.startswith(f"{self.kept.name}.")
+        ]
+
+    def test_the_next_seed_takes_the_landed_build_and_main_keeps_its_own(self) -> None:
+        self.build(self.target, "landed\n")
+        self.keep(self.main)
+        self.assertEqual((self.kept / "debug" / "unit").read_text(), "landed\n")
+        self.assertEqual((self.built / "debug" / "unit").read_text(), "unit\n")
+        self.assertEqual(self.leftovers(), [])
+        second = self.main / ".claude" / "worktrees" / "second"
+        self.run_in(self.main, "git", "worktree", "add", "-q", str(second))
+        seeded = self.seed(second)
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        self.assertEqual((self.build_directory(second) / "debug" / "unit").read_text(), "landed\n")
+
+    def test_a_later_landing_replaces_the_copy_kept_before(self) -> None:
+        self.build(self.kept, "older\n")
+        self.build(self.target, "landed\n")
+        self.keep(self.main)
+        self.assertEqual((self.kept / "debug" / "unit").read_text(), "landed\n")
+        self.assertEqual(self.leftovers(), [])
+
+    def test_a_merge_no_worktree_stands_at_keeps_nothing(self) -> None:
+        self.build(self.target, "landed\n")
+        self.run_in(self.main, "git", "commit", "-q", "--allow-empty", "-m", "pulled")
+        self.keep(self.main)
+        self.assertFalse(self.kept.exists())
+
+    def test_a_merge_inside_a_linked_worktree_keeps_nothing(self) -> None:
+        self.build(self.target, "landed\n")
+        self.keep(self.worktree)
+        self.assertFalse(self.kept.exists())
+
+    def test_clean_spares_a_live_repositorys_kept_copy_and_deletes_a_gone_ones(self) -> None:
+        gone = self.store / "zz" / "0123456789abcd.kept"
+        # Past the hour an orphan is given, far inside the days an idle directory is.
+        two_hours_ago = time.time() - 2 * 3600
+        for directory in (self.kept, gone):
+            self.build(directory, "landed\n")
+            for idle in (directory, directory / "debug"):
+                os.utime(idle, (two_hours_ago, two_hours_ago))
+        cleaned = self.run_in(self.home, str(SCRIPT), "clean")
+        self.assertTrue(self.kept.is_dir(), cleaned.stdout)
+        self.assertFalse(gone.exists(), cleaned.stdout)
 
 
 if __name__ == "__main__":

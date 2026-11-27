@@ -2,7 +2,15 @@
 rustc-wrapper = "sccache"
 # Intermediate artifacts live under ~/.cache (its own subvolume, so /home snapshots skip build churn).
 # target/ keeps only final binaries. ~/.local/bin/cargo-build-dir owns these directories: it seeds
-# a new worktree's from its main checkout's, and deletes one whose workspace is gone or that sits
-# unchanged.
+# a new worktree's from the build of the last worktree that landed, and deletes one whose
+# workspace is gone or that sits unchanged.
 build-dir = "/home/ren/.cache/cargo-build/{workspace-path-hash}"
+# A unit is fresh by its sources' contents, not their times: a checkout or rebase that writes a
+# file again unchanged rebuilds nothing, and a seeded worktree starts with the workspace's own
+# crates built. This key and the one under [unstable] are unstable: a nightly toolchain uses them
+# and a stable one ignores them (1.100.0 and nightly-2026-11-06, 27 November 2026).
+fingerprint = "content"
 # The linker is chosen once for C, C++ and Rust, in ~/.profile.
+
+[unstable]
+checksum-freshness = true

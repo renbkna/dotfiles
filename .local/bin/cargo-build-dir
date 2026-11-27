@@ -10,8 +10,9 @@ worktree (`hook.cargo-build-seed.event = post-checkout`, `.command =
 "$HOME/.local/bin/cargo-build-dir" seed`). Claude Code makes its worktrees without running git
 hooks, so its own hooks run it there (`claude-hooks seed-worktree`, in ~/.claude/hooks). By hand,
 in a new worktree: `cargo-build-dir seed 0000000000000000000000000000000000000000 HEAD 1`. When
-git creates a linked worktree whose root holds a Cargo workspace, it copies the main checkout's
-build directory into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks
+git creates a linked worktree whose root holds a Cargo workspace, it copies the repository's kept
+copy (below), or the main checkout's build directory where nothing is kept yet, into the new
+worktree's with `cp -a --reflink=always`. The copy shares disk blocks
 and keeps mtimes, so Cargo finds every dependency fresh and rebuilds only the workspace's own
 crates, whose checked-out sources are newer. Measured on 7 November 2026 with
 `cargo check -j 1 --workspace --all-targets`: Crabling 4m16s cold against 1m40s seeded (331 of
@@ -22,9 +23,21 @@ half-written units; their fingerprints don't match, so Cargo rebuilds them. A wo
 manifest is not at the worktree's root is not seeded. Seeding Crabling's 23 GB, 29,284-entry
 build directory took 17.5 s on 9 November 2026, worktree checkout included.
 
+`keep` takes git's `post-merge` argument (`hook.cargo-build-keep.event = post-merge`). After a
+merge in a main checkout whose root holds a Cargo workspace, it copies the build directory of a
+linked worktree that stands at the merged commit, the worktree that just landed, to the
+repository's kept copy: main's build directory's path with KEPT added. Where no worktree stands
+there (a pull, a merge of a branch without a worktree) the kept copy stays as it is. Seeds come
+from the kept copy because nothing builds a main checkout that only receives landings: on
+27 November 2026 byblos's main build was five days and 21 lockfile changes old, and a new
+worktree's first gate compiled up to 155 of its dependencies again. Main's own build directory is
+not replaced: it holds what is built there (release, coverage and fuzz builds), and a build may
+be running in it.
+
 `clean` runs hourly from cargo-build-clean.timer. It deletes a build directory that no workspace
 under PROJECTS resolves to once it has been unchanged for ORPHAN_GRACE_HOURS, and any build
-directory unchanged for IDLE_DAYS. A live workspace's next build recompiles its own crates and
+directory unchanged for IDLE_DAYS. A kept copy counts as its repository's main build directory
+does. A live workspace's next build recompiles its own crates and
 takes its dependencies from sccache. The grace keeps a build running in a workspace outside
 PROJECTS from being cut short: a running build writes its directory every few minutes. It is an
 hour, not a day, because each cargo-mutants run builds in temporary copies whose directories are
@@ -39,7 +52,9 @@ finding the build directory made, while seeds of different worktrees run at once
 the root's lock exclusively, without waiting, to judge or delete each entry and to remove empty
 prefixes, and skips them while any seed runs. Otherwise it could delete a partial copy mid-seed,
 which carries the source's tag and old mtimes, or a prefix a seed has just made. A seed waits for
-at most one deletion.
+at most one deletion. `keep` makes its copy as a seed does, under a name of its own process, and
+then puts it in the kept copy's place holding the root's lock exclusively and nothing else, so no
+seed is reading the copy it replaces; a `keep` that is killed leaves a copy `clean` deletes.
 """
 
 import argparse
@@ -67,6 +82,8 @@ DAY = 86400
 NULL_OID = "0" * 40
 # Cargo writes this into every build directory it creates.
 TAG = "CACHEDIR.TAG"
+# What a repository's kept copy adds to the name of its main checkout's build directory.
+KEPT = ".kept"
 
 
 def store() -> Path:
@@ -164,7 +181,7 @@ def clean(dry_run: bool) -> None:
             if not (directory / TAG).is_file():
                 continue
             idle = time.time() - last_change(directory)
-            orphan = directory not in live
+            orphan = directory.with_name(directory.name.removesuffix(KEPT)) not in live
             if (orphan and idle >= ORPHAN_GRACE_HOURS * HOUR) or idle >= IDLE_DAYS * DAY:
                 action = "would delete" if dry_run else "deleted"
                 reason = "no workspace" if orphan else "idle"
@@ -195,44 +212,94 @@ def build_directory(worktree: Path) -> Path | None:
     return Path(directory) if directory else None
 
 
+def worktrees() -> list[tuple[Path, str]]:
+    """Each working tree of the repository with the commit it stands at, the main one first, as
+    `git worktree list` orders them."""
+    found = []
+    for block in git("worktree", "list", "--porcelain").strip().split("\n\n"):
+        fields = dict(line.partition(" ")[::2] for line in block.splitlines())
+        if "HEAD" in fields:
+            found.append((Path(fields["worktree"]), fields["HEAD"]))
+    return found
+
+
+def reflink(source: Path, partial: Path) -> None:
+    """Copy the build directory `source` to `partial`, sharing its disk blocks and keeping its
+    mtimes. Exits, leaving nothing at `partial`, where the filesystem refuses."""
+    shutil.rmtree(partial, ignore_errors=True)
+    copy = subprocess.run(
+        ["cp", "-a", "--reflink=always", str(source), str(partial)],
+        capture_output=True,
+        text=True,
+    )
+    if copy.returncode:
+        shutil.rmtree(partial, ignore_errors=True)
+        sys.exit(f"cargo-build-dir: could not reflink {source}: {copy.stderr.strip()}")
+
+
 def seed(previous_head: str) -> None:
     # post-checkout passes the null object id as the previous HEAD only for a new checkout.
     if previous_head != NULL_OID:
         return
     worktree = Path(git("rev-parse", "--show-toplevel").strip())
-    # `git worktree list` names the main working tree first.
-    main = Path(git("worktree", "list", "--porcelain").splitlines()[0].removeprefix("worktree "))
+    main = worktrees()[0][0]
     if worktree == main or (target := build_directory(worktree)) is None or target.exists():
         return
-    source = build_directory(main)
-    if source is None or not (source / TAG).is_file():
+    if (built := build_directory(main)) is None:
         return
     root = store()
     root.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f"{target.name}.seeding")
     # The locks the module docstring describes, held until the seed ends.
     with locked(root, fcntl.LOCK_SH):
+        kept = built.with_name(built.name + KEPT)
+        source = next((found for found in (kept, built) if (found / TAG).is_file()), None)
+        if source is None:
+            return
         partial.parent.mkdir(parents=True, exist_ok=True)
         with locked(partial.parent, fcntl.LOCK_EX):
             if target.exists():
                 return
-            shutil.rmtree(partial, ignore_errors=True)
-            copy = subprocess.run(
-                ["cp", "-a", "--reflink=always", str(source), str(partial)],
-                capture_output=True,
-                text=True,
-            )
-            if copy.returncode:
-                shutil.rmtree(partial, ignore_errors=True)
-                sys.exit(
-                    f"cargo-build-dir: could not reflink {source} to {target}: "
-                    f"{copy.stderr.strip()}"
-                )
+            reflink(source, partial)
             partial.rename(target)
             # The copy keeps the source's mtimes; mark the seeding itself as this directory's
             # last change, so `clean` counts idleness from now.
             os.utime(target)
     print(f"cargo-build-dir: seeded {target} from {source}", file=sys.stderr)
+
+
+def keep() -> None:
+    (main, merged), *linked = worktrees()
+    if Path(git("rev-parse", "--show-toplevel").strip()) != main:
+        return
+    if (built := build_directory(main)) is None:
+        return
+    landed = [
+        found
+        for worktree, head in linked
+        if head == merged
+        and (found := build_directory(worktree)) is not None
+        and (found / TAG).is_file()
+    ]
+    if not landed:
+        return
+    source = max(landed, key=last_change)
+    kept = built.with_name(built.name + KEPT)
+    partial = kept.with_name(f"{kept.name}.keeping-{os.getpid()}")
+    replaced = kept.with_name(f"{kept.name}.replaced-{os.getpid()}")
+    root = store()
+    with locked(root, fcntl.LOCK_SH):
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with locked(kept.parent, fcntl.LOCK_EX):
+            reflink(source, partial)
+    # Seeds hold the root's lock shared while they read, so none reads the copy replaced here.
+    with locked(root, fcntl.LOCK_EX):
+        if kept.exists():
+            kept.rename(replaced)
+        partial.rename(kept)
+        os.utime(kept)
+    shutil.rmtree(replaced, ignore_errors=True)
+    print(f"cargo-build-dir: kept {kept} from {source}", file=sys.stderr)
 
 
 def main() -> None:
@@ -246,11 +313,17 @@ def main() -> None:
     seed_parser.add_argument("previous_head")
     seed_parser.add_argument("new_head")
     seed_parser.add_argument("branch_checkout")
+    keep_parser = commands.add_parser(
+        "keep", help="post-merge hook: keep the landed worktree's build directory for seeds"
+    )
+    keep_parser.add_argument("squash")
     arguments = parser.parse_args()
     if arguments.command == "clean":
         clean(arguments.dry_run)
-    else:
+    elif arguments.command == "seed":
         seed(arguments.previous_head)
+    else:
+        keep()
 
 
 if __name__ == "__main__":
