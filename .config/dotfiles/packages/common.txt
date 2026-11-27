@@ -17,7 +17,7 @@ dotnet-host-bin dotnet-sdk-bin duf dust e2fsprogs edk2-ovmf efibootmgr efitools 
 equibop eslint ethtool exfatprogs extra-cmake-modules eza f2fs-tools fastfetch ffmpegthumbnailer
 ffmpegthumbs filelight firefox fish flatpak flutter-engine fnm frameworkintegration fsarchiver
 fwupd gallery-dl gamemode gdu geoclue ghidra ghostty ghostty-shell-integration ghostty-terminfo
-gimp gimp-plugin-gmic git git-delta git-filter-repo git-lfs github-cli glances gmic gnome-keyring
+gimp gimp-plugin-gmic git git-delta git-filter-repo git-lfs github-cli gitleaks glances gmic gnome-keyring
 godot gpu-screen-recorder gradle graphicsmagick graphviz gst-libav gst-plugin-pipewire
 gst-plugin-va gst-plugins-bad gst-plugins-ugly gvfs gwenview haruna hdparm heaptrack
 helium-browser-bin hwdetect hwinfo hyperfine hyprland i2c-tools inetutils innoextract inotify-tools
