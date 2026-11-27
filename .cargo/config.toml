@@ -6,9 +6,10 @@ rustc-wrapper = "sccache"
 # workspace is gone or that sits unchanged.
 build-dir = "/home/ren/.cache/cargo-build/{workspace-path-hash}"
 # A unit is fresh by its sources' contents, not their times: a checkout or rebase that writes a
-# file again unchanged rebuilds nothing, and a seeded worktree starts with the workspace's own
-# crates built. This key and the one under [unstable] are unstable: a nightly toolchain uses them
-# and a stable one ignores them (1.100.0 and nightly-2026-11-06, 27 November 2026).
+# file again unchanged rebuilds nothing. A build made at another workspace path is not fresh by
+# that measure, whatever Cargo finds: cargo-build-dir seeds dependencies only. This key and the
+# one under [unstable] are unstable: a nightly toolchain uses them and a stable one ignores them
+# (1.100.0 and nightly-2026-11-06, 27 November 2026).
 fingerprint = "content"
 # The linker is chosen once for C, C++ and Rust, in ~/.profile.
 

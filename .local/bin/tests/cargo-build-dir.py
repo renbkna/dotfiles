@@ -28,6 +28,22 @@ SCRIPT = Path(
 NEW_CHECKOUT = ["seed", "0" * 40, "HEAD", "1"]
 TAG_FILE = "CACHEDIR.TAG"
 TAG = "Signature: 8a477f597d28d172789f06886806bc55\n"
+# A toolchain that compares a unit's sources by their contents, as the workspaces seeded on this
+# machine pin one (byblos's rust-toolchain.toml).
+CONTENT_CHECKING = "nightly-2026-11-26"
+# Each value Cargo gives a unit at compile time that names the workspace's or the build's place.
+PATHS_TEST = """
+#[test]
+fn compiled_for_this_place() {
+    let workspace = std::env::var("EXPECTED_WORKSPACE").unwrap();
+    let build_directory = std::env::var("EXPECTED_BUILD_DIRECTORY").unwrap();
+    assert_eq!(env!("CARGO_MANIFEST_DIR"), workspace);
+    assert_eq!(ws::manifest(), workspace);
+    assert_eq!(vendored::manifest(), format!("{workspace}/vendored"));
+    assert_eq!(env!("CARGO_BIN_EXE_ws"), format!("{workspace}/target/debug/ws"));
+    assert_eq!(env!("CARGO_TARGET_TMPDIR"), format!("{build_directory}/tmp"));
+}
+"""
 # The argv seed gives cp: cp -a --reflink=always SOURCE PARTIAL.
 STAND_IN_CP = """#!/bin/sh
 {cp} -a "$3" "$4" || exit
@@ -45,8 +61,10 @@ class Sandbox(unittest.TestCase):
         self.store = self.root / "store"
         cargo_home = self.root / "cargo"
         cargo_home.mkdir()
+        # The user's keys that decide what Cargo finds fresh, which a nightly toolchain honours.
         (cargo_home / "config.toml").write_text(
             f'[build]\nbuild-dir = "{self.store}/{{workspace-path-hash}}"\n'
+            'fingerprint = "content"\n\n[unstable]\nchecksum-freshness = true\n'
         )
         self.bin = self.root / "bin"
         self.bin.mkdir()
@@ -140,6 +158,78 @@ class SeedAndClean(Sandbox):
         self.assertFalse(partial.exists(), cleaned.stdout)
         self.assertFalse(empty.exists(), cleaned.stdout)
         self.assertTrue(self.build_directory(self.main).is_dir(), "the live source stays")
+
+
+class SeedsDependenciesOnly(Sandbox):
+    """Real builds, by the toolchain that compares contents: with file times Cargo rebuilds a new
+    checkout's own crates whatever the seed holds."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.stand_in_cp()
+        self.env["RUSTUP_TOOLCHAIN"] = CONTENT_CHECKING
+        (self.main / "src" / "lib.rs").write_text(
+            'pub fn manifest() -> &\'static str { env!("CARGO_MANIFEST_DIR") }\n'
+        )
+        (self.main / "src" / "main.rs").write_text("fn main() {}\n")
+        # A path dependency that is no member of the workspace (Image2TextArt's `third_party`).
+        with (self.main / "Cargo.toml").open("a") as manifest:
+            manifest.write(
+                '\n[dependencies]\nvendored = { path = "vendored" }\n\n'
+                '[workspace]\nexclude = ["vendored"]\n'
+            )
+        (self.main / "vendored" / "src").mkdir(parents=True)
+        (self.main / "vendored" / "Cargo.toml").write_text(
+            '[package]\nname = "vendored"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (self.main / "vendored" / "src" / "lib.rs").write_text(
+            'pub fn manifest() -> &\'static str { env!("CARGO_MANIFEST_DIR") }\n'
+        )
+        (self.main / "tests").mkdir()
+        (self.main / "tests" / "paths.rs").write_text(PATHS_TEST)
+        self.run_in(self.main, "git", "add", "Cargo.toml", "src", "tests", "vendored")
+        self.run_in(self.main, "git", "commit", "-q", "-m", "a crate that reads its place")
+        self.built = self.build_directory(self.main)
+        shutil.rmtree(self.built)
+        built_in_main = self.run_tests(self.main)
+        self.assertEqual(built_in_main.returncode, 0, built_in_main.stdout + built_in_main.stderr)
+        # A dependency's unit and a file a test left, as a real build directory holds them.
+        (self.built / "debug" / "build" / "some-dependency" / "0123" / "out").mkdir(parents=True)
+        (self.built / "tmp" / "left-by-a-test").write_text("")
+        self.second = self.main / ".claude" / "worktrees" / "second"
+        self.run_in(self.main, "git", "worktree", "add", "-q", str(self.second))
+
+    def run_tests(self, workspace: Path) -> subprocess.CompletedProcess[str]:
+        """The workspace's tests, told where Cargo says it and its build directory are."""
+        expected = {
+            "EXPECTED_WORKSPACE": str(workspace),
+            "EXPECTED_BUILD_DIRECTORY": str(self.build_directory(workspace)),
+        }
+        return subprocess.run(
+            ["cargo", "test", "--offline"],
+            cwd=workspace,
+            env=self.env | expected,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def test_a_seeded_worktrees_own_crates_are_compiled_for_its_place(self) -> None:
+        seeded = self.seed(self.second)
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        target = self.build_directory(self.second)
+        self.assertTrue((target / "debug" / "build" / "some-dependency" / "0123").is_dir())
+        self.assertEqual(list((target / "tmp").iterdir()), [])
+        tested = self.run_tests(self.second)
+        self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+
+    def test_a_build_laid_out_another_way_is_not_seeded(self) -> None:
+        (self.built / "debug" / ".fingerprint").mkdir()
+        seeded = self.seed(self.second)
+        self.assertIn("is not laid out as", seeded.stderr)
+        target = self.build_directory(self.second)
+        self.assertFalse(target.exists())
+        self.assertFalse(target.with_name(f"{target.name}.seeding").exists())
 
 
 class Keep(Sandbox):

@@ -13,13 +13,27 @@ in a new worktree: `cargo-build-dir seed 000000000000000000000000000000000000000
 git creates a linked worktree, then for each Cargo workspace it tracks, it copies that
 workspace's kept copy (below), or its build directory in the main checkout where nothing is kept
 yet, into the new worktree's with `cp -a --reflink=always`. The copy shares disk blocks and keeps
-mtimes, so Cargo finds every dependency fresh; where it compares times it rebuilds the
-workspace's own crates, whose checked-out sources are newer, and where it compares contents
-(`build.fingerprint` in ~/.cargo/config.toml, on a nightly toolchain) it finds those fresh too. Measured on 7 November 2026 with
+mtimes, so Cargo finds every dependency fresh. Measured on 7 November 2026 with
 `cargo check -j 1 --workspace --all-targets`: Crabling 4m16s cold against 1m40s seeded (331 of
 375 units fresh), stockiboh 55 s against 30 s. A plain copy loses the mtimes and rebuilds
 everything. It never overwrites a build directory that exists, and it fails rather than byte-copy
-when the filesystem refuses a reflink. A copy taken while the main checkout builds may hold
+when the filesystem refuses a reflink.
+
+A seed carries dependencies only. Before the copy takes its place, everything built or written
+for the other workspace path is deleted from it: every unit of a package Cargo builds from a
+path (the workspace's members and its path dependencies), and what tests left in the temporary
+folder. rustc's incremental state stays: rustc compiles a unit again from it with the new place's
+values (the seeded workspace's test in tests/cargo-build-dir.py passes with it kept). A unit compiled at one path holds that path wherever its
+source reads `CARGO_MANIFEST_DIR`, `CARGO_TARGET_TMPDIR`, `CARGO_BIN_EXE_<name>` or `OUT_DIR`
+at compile time, and Cargo counts none of those into a unit's freshness. Where Cargo compares
+file times it rebuilt those units anyway, their checked-out sources being newer; where it
+compares contents (`build.fingerprint` in ~/.cargo/config.toml, on a nightly toolchain) it
+found them fresh, and on 27 November 2026 a seeded byblos worktree's tests made their folders in
+the build directory of a worktree since removed, and a toy's seeded test named the other
+workspace's binary and manifest folder. Limit: a dependency's unit is kept though its `OUT_DIR`
+was the other build directory's; one that reads `OUT_DIR` to find a file when it runs, not to
+include one when it compiles, would look in the wrong place. A profile folder that isn't laid
+out as `build/<package>/<unit>` is not seeded. A copy taken while the main checkout builds may hold
 half-written units; their fingerprints don't match, so Cargo rebuilds them. A workspace is found
 by its tracked manifest, at the root or below it (the hooks crate of ~/.claude, a fuzz crate
 beside its workspace), and is seeded from the workspace at the same place in the main checkout.
@@ -90,6 +104,9 @@ NULL_OID = "0" * 40
 TAG = "CACHEDIR.TAG"
 # What a repository's kept copy adds to the name of its main checkout's build directory.
 KEPT = ".kept"
+# Cargo writes this into each profile's folder of a build directory (debug, release, and those
+# below a target triple or a nested target directory).
+PROFILE_LOCK = ".cargo-build-lock"
 
 
 def store() -> Path:
@@ -118,13 +135,14 @@ def locked(directory: Path, operation: int) -> Iterator[bool]:
         os.close(descriptor)
 
 
-def metadata(manifest: Path, say: bool = True) -> dict | None:
+def metadata(manifest: Path, say: bool = True, dependencies: bool = False) -> dict | None:
     """The workspace metadata of `manifest`, as that workspace's own Cargo resolves it: run from
     the manifest's directory, so rustup picks the toolchain the workspace pins, and never
-    installing one. None when Cargo cannot read it, with the reason on stderr where `say`."""
+    installing one. Its packages are the workspace's members, and with `dependencies` every
+    package it builds. None when Cargo cannot read it, with the reason on stderr where `say`."""
     result = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline",
-         "--manifest-path", str(manifest)],
+        ["cargo", "metadata", "--format-version", "1", "--offline", "--manifest-path",
+         str(manifest), *([] if dependencies else ["--no-deps"])],
         cwd=manifest.parent,
         env=os.environ | {"RUSTUP_AUTO_INSTALL": "0"},
         capture_output=True,
@@ -271,12 +289,44 @@ def seed(previous_head: str) -> None:
     sources = workspaces(main)
     for place, target in targets.items():
         if (built := sources.get(place)) is not None:
-            seed_one(target, built)
+            seed_one(target, built, worktree / place / "Cargo.toml")
 
 
-def seed_one(target: Path, built: Path) -> None:
-    """Seed the build directory `target` from the kept copy of `built`, its workspace's build
-    directory in the main checkout, or from `built` itself where nothing is kept yet."""
+def built_for_a_path(manifest: Path) -> set[str] | None:
+    """The names of the packages the workspace of `manifest` builds from a path, its members and
+    its path dependencies: those a build made for another workspace path can't be reused for.
+    None, with the reason on stderr, when Cargo cannot resolve the workspace's packages."""
+    if (resolved := metadata(manifest, dependencies=True)) is None:
+        return None
+    return {package["name"] for package in resolved["packages"] if package["source"] is None}
+
+
+def keep_dependencies_only(copy: Path, own: set[str]) -> str | None:
+    """Delete from `copy`, a build directory made for another workspace path, what was built or
+    written for that path (the module docstring says why): the units of the packages named in
+    `own` and the temporary folder's contents. Returns the reason
+    instead, where a folder holding built units isn't a profile's as this knows one."""
+    for directory, subdirectories, files in os.walk(copy):
+        here = Path(directory)
+        if TAG in files and "tmp" in subdirectories:
+            shutil.rmtree(here / "tmp")
+            (here / "tmp").mkdir()
+            subdirectories.remove("tmp")
+        other_layout = not {".fingerprint", "deps"}.isdisjoint(subdirectories)
+        if PROFILE_LOCK not in files and not other_layout and "build" not in subdirectories:
+            continue
+        if PROFILE_LOCK not in files or other_layout:
+            return f"{here} is not laid out as build/<package>/<unit> beside {PROFILE_LOCK}"
+        for name in own:
+            shutil.rmtree(here / "build" / name, ignore_errors=True)
+        subdirectories.clear()
+    return None
+
+
+def seed_one(target: Path, built: Path, manifest: Path) -> None:
+    """Seed the build directory `target`, of the workspace of `manifest`, from the kept copy of
+    `built`, that workspace's build directory in the main checkout, or from `built` itself where
+    nothing is kept yet."""
     root = store()
     root.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f"{target.name}.seeding")
@@ -288,9 +338,12 @@ def seed_one(target: Path, built: Path) -> None:
             return
         partial.parent.mkdir(parents=True, exist_ok=True)
         with locked(partial.parent, fcntl.LOCK_EX):
-            if target.exists():
+            if target.exists() or (own := built_for_a_path(manifest)) is None:
                 return
             reflink(source, partial)
+            if refusal := keep_dependencies_only(partial, own):
+                shutil.rmtree(partial)
+                sys.exit(f"cargo-build-dir: not seeded from {source}: {refusal}")
             partial.rename(target)
             # The copy keeps the source's mtimes; mark the seeding itself as this directory's
             # last change, so `clean` counts idleness from now.
