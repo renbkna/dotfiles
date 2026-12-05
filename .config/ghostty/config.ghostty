@@ -1,7 +1,7 @@
 # Appearance
 theme = tyrian-indigo
 background-opacity = 0.80
-background-blur = false
+background-blur = true
 minimum-contrast = 1.1
 
 # Typography
