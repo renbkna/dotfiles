@@ -130,6 +130,18 @@ class Sandbox(unittest.TestCase):
 
 
 class SeedAndClean(Sandbox):
+    def test_seed_does_not_inherit_the_previous_compiler_probe(self) -> None:
+        self.stand_in_cp()
+        source = self.build_directory(self.main)
+        probe = source / ".rustc_info.json"
+        failed = '{"outputs":{"1":{"success":false,"stderr":"Connection refused"}}}'
+        probe.write_text(failed)
+        seeded = self.seed()
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        self.assertFalse((self.target / probe.name).exists())
+        self.assertEqual(probe.read_text(), failed)
+        self.assertEqual((self.target / "debug" / "unit").read_text(), "unit\n")
+
     def test_clean_spares_the_partial_copy_of_a_running_seed(self) -> None:
         self.stand_in_cp()
         seeded = self.seed()
@@ -383,6 +395,8 @@ class Keep(Sandbox):
         self.keep(self.main)
         self.assertEqual((self.kept / "debug" / "unit").read_text(), "untagged\n")
         self.assertFalse((self.kept / "debug" / "incremental").exists())
+        self.assertFalse((self.kept / ".rustc_info.json").exists())
+        self.assertTrue((self.target / ".rustc_info.json").exists())
         self.assertEqual(list((self.kept / "tmp").iterdir()), [])
 
 

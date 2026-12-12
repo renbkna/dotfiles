@@ -19,7 +19,9 @@ mtimes, so Cargo finds every dependency fresh. Measured on 7 November 2026 with
 everything. It never overwrites a build directory that exists, and it fails rather than byte-copy
 when the filesystem refuses a reflink.
 
-A seed carries dependencies only. Before the copy takes its place, everything built or written
+A seed carries dependencies only. Cargo's compiler probe can cache a failed rustc invocation
+(including a transient sccache outage). A new checkout probes its own compiler. Before the
+copy takes its place, everything built or written
 for the other workspace path is deleted from it: every unit of a package Cargo builds from a
 path (the workspace's members and its path dependencies), rustc's incremental state, and what
 tests left in the temporary folder. Incremental state is keyed by workspace-path hashes that
@@ -111,7 +113,8 @@ DAY = 86400
 NULL_OID = "0" * 40
 # Markers Cargo writes into a build directory across versions; Cargo 1.100.0 omitted CACHEDIR.TAG.
 TAG = "CACHEDIR.TAG"
-BUILD_DIR_FILES = (TAG, ".rustc_info.json", ".rustdoc_fingerprint.json")
+COMPILER_PROBE = ".rustc_info.json"
+BUILD_DIR_FILES = (TAG, COMPILER_PROBE, ".rustdoc_fingerprint.json")
 # What a repository's kept copy adds to the name of its main checkout's build directory.
 KEPT = ".kept"
 # Cargo writes this into each profile's folder of a build directory (debug, release, and those
@@ -336,8 +339,8 @@ def built_for_a_path(manifest: Path) -> set[str] | None:
 
 
 def strip_transient(copy: Path) -> None:
-    """Remove per-checkout transient state (`tmp/` contents and `incremental/` sessions) from a
-    copied build directory so dead incremental caches do not accumulate across landings."""
+    """Drop checkout-specific state only in a private copy before publishing it."""
+    (copy / COMPILER_PROBE).unlink(missing_ok=True)
     for directory, subdirectories, files in os.walk(copy):
         here = Path(directory)
         if "tmp" in subdirectories and (here == copy or any(name in files for name in BUILD_DIR_FILES)):
