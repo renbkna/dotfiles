@@ -271,10 +271,14 @@ def workspaces(checkout: Path) -> dict[Path, Path]:
     same key in another. Any member's metadata names its whole workspace, so the rest of its
     members are skipped. A manifest below the top that Cargo refuses is passed over in silence: a
     crate kept in the tree as a path dependency is no workspace (Image2TextArt's `third_party`)."""
-    tracked = git("-C", str(checkout), "ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml")
+    # A landing may run Git with literal pathspecs. Match the filename ourselves
+    # so a nested workspace still receives the build of the branch that landed.
+    tracked = git("-C", str(checkout), "ls-files", "-z")
     answered: set[Path] = set()
     found: dict[Path, Path] = {}
-    for manifest in sorted(checkout / name for name in tracked.split("\0") if name):
+    for manifest in sorted(
+        checkout / name for name in tracked.split("\0") if name.rpartition("/")[2] == "Cargo.toml"
+    ):
         if manifest in answered:
             continue
         if (workspace := metadata(manifest, say=manifest.parent == checkout)) is None:

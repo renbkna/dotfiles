@@ -310,6 +310,13 @@ class Keep(Sandbox):
         self.assertFalse(self.kept.exists())
 
     def test_a_workspace_below_the_root_is_kept_and_seeded_at_its_own_place(self) -> None:
+        self.check_nested_workspace()
+
+    def test_literal_pathspecs_during_landing_still_keep_and_seed_nested_workspaces(self) -> None:
+        self.env["GIT_LITERAL_PATHSPECS"] = "1"
+        self.check_nested_workspace()
+
+    def check_nested_workspace(self) -> None:
         below = self.main / "tools" / "below"
         (below / "src").mkdir(parents=True)
         (below / "Cargo.toml").write_text(
