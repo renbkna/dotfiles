@@ -21,9 +21,11 @@ when the filesystem refuses a reflink.
 
 A seed carries dependencies only. Before the copy takes its place, everything built or written
 for the other workspace path is deleted from it: every unit of a package Cargo builds from a
-path (the workspace's members and its path dependencies), and what tests left in the temporary
-folder. rustc's incremental state stays: rustc compiles a unit again from it with the new place's
-values (the seeded workspace's test in tests/cargo-build-dir.py passes with it kept). A unit compiled at one path holds that path wherever its
+path (the workspace's members and its path dependencies), rustc's incremental state, and what
+tests left in the temporary folder. Incremental state is keyed by workspace-path hashes that
+rustc never prunes across checkouts, so keeping it made seeded and kept directories grow
+monotonically across landings (41 GB across 1,450 crate dirs in stockiboh on 11 December 2026).
+A unit compiled at one path holds that path wherever its
 source reads `CARGO_MANIFEST_DIR`, `CARGO_TARGET_TMPDIR`, `CARGO_BIN_EXE_<name>` or `OUT_DIR`
 at compile time, and Cargo counts none of those into a unit's freshness. Where Cargo compares
 file times it rebuilt those units anyway, their checked-out sources being newer; where it
@@ -44,7 +46,8 @@ checkout included.
 merge in a main checkout, for each Cargo workspace it tracks, it copies the build directory of a
 linked worktree that stands at the merged commit on a branch, the worktree that just landed, to
 that workspace's kept copy: its build directory in the main checkout, with KEPT added to the
-path. A detached worktree
+path, stripping `incremental/` and `tmp/` so landed incremental sessions do not accumulate. A
+detached worktree
 there is a scratch copy of the commit, built for something else, and is passed over. Where no
 worktree stands there (a pull, a merge of a branch without a worktree) the kept copy stays as it
 is. Seeds come
@@ -55,15 +58,17 @@ not replaced: it holds what is built there (release, coverage and fuzz builds), 
 be running in it.
 
 `clean` runs hourly from cargo-build-clean.timer. It deletes a build directory that no workspace
-under PROJECTS resolves to once it has been unchanged for ORPHAN_GRACE_HOURS, and any build
+under LIVE_ROOTS resolves to once it has been unchanged for ORPHAN_GRACE_HOURS, and any build
 directory unchanged for IDLE_DAYS. A kept copy counts as its repository's main build directory
 does. A live workspace's next build recompiles its own crates and
 takes its dependencies from sccache. The grace keeps a build running in a workspace outside
-PROJECTS from being cut short: a running build writes its directory every few minutes. It is an
+LIVE_ROOTS from being cut short: a running build writes its directory every few minutes. It is an
 hour, not a day, because each cargo-mutants run builds in temporary copies whose directories are
 orphaned when it ends, often 10 GB or more each; on 7 November 2026 they took the disk's last
 14 GiB of unallocated space within an hour. A workspace whose manifest Cargo cannot read counts
-as gone.
+as gone. Build directories are recognized across Cargo versions (not by CACHEDIR.TAG alone:
+Cargo 1.100.0 did not write CACHEDIR.TAG into build-dir, and standalone llvm-cov-target dirs
+lack it too).
 
 Seeds and `clean` share the store through flocks on two directories. A seed holds the store
 root's lock shared for its whole run, and its prefix directory's lock exclusively: seeds of one
@@ -92,21 +97,47 @@ from pathlib import Path
 
 CARGO_CONFIG = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "config.toml"
 TEMPLATE = "{workspace-path-hash}"
-PROJECTS = Path.home() / "Projects"
-# Git internals, build outputs and JavaScript packages: no workspace of the user's, often large.
-SKIPPED = {".git", "target", "node_modules"}
+LIVE_ROOTS = (
+    Path.home() / "Projects",
+    Path.home() / ".claude" / "hooks",
+    Path.home() / ".claude" / ".claude" / "worktrees",
+)
+# Git internals, build outputs, JavaScript packages and scratch caches: no live workspace, often large.
+SKIPPED = {".git", "target", "node_modules", ".cache"}
 ORPHAN_GRACE_HOURS = 1
 IDLE_DAYS = 14
 HOUR = 3600
 DAY = 86400
 NULL_OID = "0" * 40
-# Cargo writes this into every build directory it creates.
+# Markers Cargo writes into a build directory across versions; Cargo 1.100.0 omitted CACHEDIR.TAG.
 TAG = "CACHEDIR.TAG"
+BUILD_DIR_FILES = (TAG, ".rustc_info.json", ".rustdoc_fingerprint.json")
 # What a repository's kept copy adds to the name of its main checkout's build directory.
 KEPT = ".kept"
 # Cargo writes this into each profile's folder of a build directory (debug, release, and those
 # below a target triple or a nested target directory).
 PROFILE_LOCK = ".cargo-build-lock"
+
+
+def is_build_dir(directory: Path) -> bool:
+    """Whether `directory` holds a Cargo build directory, regardless of whether the Cargo version
+    that created it wrote CACHEDIR.TAG."""
+    if not directory.is_dir():
+        return False
+    if any((directory / name).is_file() for name in BUILD_DIR_FILES):
+        return True
+    return any(
+        child.is_dir()
+        and not child.is_symlink()
+        and (
+            (child / PROFILE_LOCK).is_file()
+            or (child / "build").is_dir()
+            or (child / "deps").is_dir()
+            or (child / "incremental").is_dir()
+            or child.name == "llvm-cov-target"
+        )
+        for child in directory.iterdir()
+    )
 
 
 def store() -> Path:
@@ -157,12 +188,15 @@ def metadata(manifest: Path, say: bool = True, dependencies: bool = False) -> di
 
 
 def live_build_directories() -> set[Path]:
-    """The build directory of every workspace under PROJECTS."""
+    """The build directory of every workspace under LIVE_ROOTS."""
     manifests = []
-    for directory, subdirectories, files in os.walk(PROJECTS):
-        subdirectories[:] = [name for name in subdirectories if name not in SKIPPED]
-        if "Cargo.toml" in files:
-            manifests.append(Path(directory) / "Cargo.toml")
+    for base in LIVE_ROOTS:
+        if not base.is_dir():
+            continue
+        for directory, subdirectories, files in os.walk(base):
+            subdirectories[:] = [name for name in subdirectories if name not in SKIPPED]
+            if "Cargo.toml" in files:
+                manifests.append(Path(directory) / "Cargo.toml")
     answered: set[Path] = set()
     live: set[Path] = set()
     # Any member's metadata names its whole workspace, so the rest of its members are skipped.
@@ -203,7 +237,7 @@ def clean(dry_run: bool) -> None:
                 continue
             # Anything here Cargo did not create is not this tool's; a seed may also have moved
             # it since the listing.
-            if not (directory / TAG).is_file():
+            if not is_build_dir(directory):
                 continue
             idle = time.time() - last_change(directory)
             orphan = directory.with_name(directory.name.removesuffix(KEPT)) not in live
@@ -301,16 +335,29 @@ def built_for_a_path(manifest: Path) -> set[str] | None:
     return {package["name"] for package in resolved["packages"] if package["source"] is None}
 
 
+def strip_transient(copy: Path) -> None:
+    """Remove per-checkout transient state (`tmp/` contents and `incremental/` sessions) from a
+    copied build directory so dead incremental caches do not accumulate across landings."""
+    for directory, subdirectories, files in os.walk(copy):
+        here = Path(directory)
+        if "tmp" in subdirectories and (here == copy or any(name in files for name in BUILD_DIR_FILES)):
+            shutil.rmtree(here / "tmp")
+            (here / "tmp").mkdir()
+            subdirectories.remove("tmp")
+        if "incremental" in subdirectories:
+            shutil.rmtree(here / "incremental")
+            subdirectories.remove("incremental")
+
+
 def keep_dependencies_only(copy: Path, own: set[str]) -> str | None:
     """Delete from `copy`, a build directory made for another workspace path, what was built or
     written for that path (the module docstring says why): the units of the packages named in
-    `own` and the temporary folder's contents. Returns the reason
+    `own`, rustc's incremental state, and the temporary folder's contents. Returns the reason
     instead, where a folder holding built units isn't a profile's as this knows one."""
+    strip_transient(copy)
     for directory, subdirectories, files in os.walk(copy):
         here = Path(directory)
-        if TAG in files and "tmp" in subdirectories:
-            shutil.rmtree(here / "tmp")
-            (here / "tmp").mkdir()
+        if "tmp" in subdirectories and (here == copy or any(name in files for name in BUILD_DIR_FILES)):
             subdirectories.remove("tmp")
         other_layout = not {".fingerprint", "deps"}.isdisjoint(subdirectories)
         if PROFILE_LOCK not in files and not other_layout and "build" not in subdirectories:
@@ -333,7 +380,7 @@ def seed_one(target: Path, built: Path, manifest: Path) -> None:
     # The locks the module docstring describes, held until the seed ends.
     with locked(root, fcntl.LOCK_SH):
         kept = built.with_name(built.name + KEPT)
-        source = next((found for found in (kept, built) if (found / TAG).is_file()), None)
+        source = next((found for found in (kept, built) if is_build_dir(found)), None)
         if source is None:
             return
         partial.parent.mkdir(parents=True, exist_ok=True)
@@ -363,7 +410,7 @@ def keep() -> None:
         candidates = [
             found
             for there in built_there
-            if (found := there.get(place)) is not None and (found / TAG).is_file()
+            if (found := there.get(place)) is not None and is_build_dir(found)
         ]
         if candidates:
             keep_one(built, max(candidates, key=last_change))
@@ -380,6 +427,7 @@ def keep_one(built: Path, source: Path) -> None:
         kept.parent.mkdir(parents=True, exist_ok=True)
         with locked(kept.parent, fcntl.LOCK_EX):
             reflink(source, partial)
+            strip_transient(partial)
     # Seeds hold the root's lock shared while they read, so none reads the copy replaced here.
     with locked(root, fcntl.LOCK_EX):
         if kept.exists():

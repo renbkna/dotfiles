@@ -219,6 +219,7 @@ class SeedsDependenciesOnly(Sandbox):
         self.assertEqual(seeded.returncode, 0, seeded.stderr)
         target = self.build_directory(self.second)
         self.assertTrue((target / "debug" / "build" / "some-dependency" / "0123").is_dir())
+        self.assertFalse((target / "debug" / "incremental").exists())
         self.assertEqual(list((target / "tmp").iterdir()), [])
         tested = self.run_tests(self.second)
         self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
@@ -343,6 +344,46 @@ class Keep(Sandbox):
         cleaned = self.run_in(self.home, str(SCRIPT), "clean")
         self.assertTrue(self.kept.is_dir(), cleaned.stdout)
         self.assertFalse(gone.exists(), cleaned.stdout)
+
+    def test_clean_deletes_untagged_orphans_and_spares_claude_hooks(self) -> None:
+        hooks = self.home / ".claude" / "hooks"
+        (hooks / "src").mkdir(parents=True)
+        (hooks / "Cargo.toml").write_text(
+            '[package]\nname = "hooks"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (hooks / "src" / "lib.rs").write_text("")
+        hooks_bd = self.build_directory(hooks)
+        (hooks_bd / "debug").mkdir(parents=True)
+        (hooks_bd / ".rustc_info.json").write_text("{}")
+
+        orphan_rustc = self.store / "aa" / "0123456789abcd"
+        (orphan_rustc / "debug").mkdir(parents=True)
+        (orphan_rustc / ".rustc_info.json").write_text("{}")
+
+        orphan_cov = self.store / "bb" / "0123456789abcd"
+        (orphan_cov / "llvm-cov-target" / "debug").mkdir(parents=True)
+
+        two_hours_ago = time.time() - 2 * 3600
+        for root in (hooks_bd, orphan_rustc, orphan_cov):
+            for dirpath, _, _ in os.walk(root, topdown=False):
+                os.utime(dirpath, (two_hours_ago, two_hours_ago))
+
+        cleaned = self.run_in(self.home, str(SCRIPT), "clean")
+        self.assertTrue(hooks_bd.is_dir(), cleaned.stdout)
+        self.assertFalse(orphan_rustc.exists(), cleaned.stdout)
+        self.assertFalse(orphan_cov.exists(), cleaned.stdout)
+
+    def test_keep_works_without_cachedir_tag_and_strips_incremental(self) -> None:
+        (self.target / "debug" / "incremental" / "crate-oldhash").mkdir(parents=True)
+        (self.target / "debug" / "incremental" / "crate-oldhash" / "session").write_text("old")
+        (self.target / "tmp").mkdir(parents=True)
+        (self.target / "tmp" / "leftover").write_text("x")
+        (self.target / ".rustc_info.json").write_text("{}")
+        (self.target / "debug" / "unit").write_text("untagged\n")
+        self.keep(self.main)
+        self.assertEqual((self.kept / "debug" / "unit").read_text(), "untagged\n")
+        self.assertFalse((self.kept / "debug" / "incremental").exists())
+        self.assertEqual(list((self.kept / "tmp").iterdir()), [])
 
 
 if __name__ == "__main__":
