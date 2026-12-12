@@ -8,11 +8,12 @@
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
   // ── Theme & fonts ─────────────────────────────────────────────
+  "diff_view_style": "split",
   "cli_default_open_behavior": "existing_window",
   "theme": {
     "mode": "dark",
     "light": "Tyrian Dawn",
-    "dark": "Tyrian Abyss",
+    "dark": "Tyrian Indigo",
   },
   "icon_theme": {
     "mode": "dark",
@@ -48,6 +49,15 @@
   },
   "colorize_brackets": true,
   "semantic_tokens": "combined",
+  "global_lsp_settings": {
+    "semantic_token_rules": [
+      {
+        "token_type": "keyword",
+        "token_modifiers": ["controlFlow"],
+        "style": ["keyword.control"],
+      },
+    ],
+  },
   "indent_guides": {
     "enabled": true,
     "line_width": 1,
@@ -214,7 +224,6 @@
       },
     },
   },
-
   // ── Runtime ───────────────────────────────────────────────────
   "node": {
     "ignore_system_version": true,
