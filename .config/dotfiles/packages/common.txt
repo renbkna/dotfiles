@@ -9,7 +9,7 @@ tealdeer
 cachyos-kernel-manager cachyos-keyring cachyos-micro-settings cachyos-mirrorlist
 cachyos-packageinstaller cachyos-rate-mirrors cachyos-settings cachyos-snapper-support
 cachyos-v3-mirrorlist cachyos-v4-mirrorlist cachyos-wallpapers cantarell-fonts cargo-deny
-cargo-fuzz cargo-llvm-cov cargo-nextest cargo-outdated cargo-release cargo-tauri cargo-udeps ccache chafa char-white chatgpt-desktop-bin chromium
+cargo-fuzz cargo-llvm-cov cargo-nextest cargo-outdated cargo-release cargo-tauri cargo-udeps ccache celluloid chafa char-white chatgpt-desktop-bin chromium
 chwd clamav claude-desktop cmake cmus colord cppcheck cpupower crun cryptsetup curl darkly-bin
 ddcutil deepfilternet-ladspa device-mapper diffutils direnv dmidecode dmraid dnsmasq
 docker-compose dosfstools
@@ -19,7 +19,7 @@ ffmpegthumbs filelight firefox fish flatpak flutter-engine fnm frameworkintegrat
 fwupd gallery-dl gamemode gdu geoclue ghidra ghostty ghostty-shell-integration ghostty-terminfo
 gimp gimp-plugin-gmic git git-delta git-filter-repo git-lfs github-cli gitleaks glances gmic gnome-keyring
 godot gpu-screen-recorder gradle graphicsmagick graphviz gst-libav gst-plugin-pipewire
-gst-plugin-va gst-plugins-bad gst-plugins-ugly gvfs gwenview haruna hdparm heaptrack
+gst-plugin-va gst-plugins-bad gst-plugins-ugly gvfs gwenview hdparm heaptrack
 helium-browser-bin hwdetect hwinfo hyperfine hyprland i2c-tools inetutils innoextract inotify-tools
 inter-font iptables jdk25-openjdk jdk8-openjdk jfsutils jq jre8-openjdk-headless just just-lsp
 kcalc kdegraphics-thumbnailers kdialog kimageformats lazygit less lib32-gamemode lib32-mesa

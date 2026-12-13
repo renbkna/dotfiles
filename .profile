@@ -19,7 +19,3 @@ export LDFLAGS="-fuse-ld=$linker"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=-fuse-ld=$linker -Clink-arg=-Wl,-plugin,/usr/lib/LLVMgold.so"
 unset linker
-
-
-# Added by Antigravity CLI installer
-export PATH="/home/ren/.local/bin:$PATH"

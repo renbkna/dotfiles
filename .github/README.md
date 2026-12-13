@@ -49,6 +49,16 @@ Material 3 motion. Editors and terminals use [Tyrian Night](https://github.com/r
 Rerun the bootstrap after changing the Ghostty theme. `dotfiles-packages diff` and
 `dotfiles-system --check` report drift.
 
+## Optional Cargo worktree support
+
+Cargo stores intermediate builds in `~/.cache/cargo-build`. Removing a worktree
+can leave its build directory there indefinitely. Bootstrap installs no cleanup timer.
+
+For dependency reuse and scheduled cleanup, follow the
+[cargo-build-dir installation guide](https://github.com/renbkna/cargo-build-dir#install).
+These dotfiles already configure the build directory and Git include. Review
+`cargo build-dir clean --dry-run` before enabling `cargo-build-clean.timer`.
+
 ## Local override (never committed)
 
 `~/.config/noctalia/local.toml` holds the note and caption text and the photo and wallpaper
