@@ -1,5 +1,5 @@
 # Appearance
-theme = tyrian-indigo
+theme = vell-indigo
 background-opacity = 0.80
 background-blur = true
 minimum-contrast = 1.1

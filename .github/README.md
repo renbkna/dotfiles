@@ -1,7 +1,7 @@
 # dotfiles
 
 Hyprland + Noctalia on CachyOS: a monochrome shell coloured from the wallpaper, frosted glass,
-Material 3 motion. Editors and terminals use [Tyrian Night](https://github.com/renbkna/tyrian-night).
+Material 3 motion. Editors and terminals use [vell](https://github.com/renbkna/vell).
 
 | Part | Tested | Config |
 |---|---|---|
@@ -20,7 +20,7 @@ Material 3 motion. Editors and terminals use [Tyrian Night](https://github.com/r
 ## Design
 
 - **Colour:** Noctalia's `m3-monochrome` palette reaches GTK, Qt, Hyprland borders, Discord and
-  the Papirus folder colour through its templates. Coding tools keep Tyrian Night.
+  the Papirus folder colour through its templates. Coding tools keep vell.
 - **Glass:** one blur, in Hyprland (`.config/hypr/shell/layout.lua`); Noctalia surfaces and
   Ghostty are translucent over it.
 - **Motion and layout:** set in `.config/hypr/hyprland.lua` and `.config/noctalia/config.toml`.

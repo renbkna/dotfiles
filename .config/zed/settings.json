@@ -12,8 +12,8 @@
   "cli_default_open_behavior": "existing_window",
   "theme": {
     "mode": "dark",
-    "light": "Tyrian Dawn",
-    "dark": "Tyrian Indigo",
+    "light": "Dawn",
+    "dark": "Indigo",
   },
   "icon_theme": {
     "mode": "dark",
@@ -230,7 +230,7 @@
   },
 
   // ── Extensions ────────────────────────────────────────────────
-  // Installed on first start. Tyrian Night is a dev extension linked from the tyrian-night
+  // Installed on first start. vell is a dev extension linked from the local
   // checkout by dotfiles-bootstrap.
   "auto_install_extensions": {
     "biome": true,

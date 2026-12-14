@@ -1,12 +1,12 @@
 #!/usr/bin/env fish
 # Sets up this desktop after `dots checkout` and brings a running one back in line; every step
 # is idempotent. It installs this machine's packages, applies dotfiles-system, enables the user
-# services, installs Myna, links the tyrian-night checkout's terminal and Zed themes, installs
+# services, installs Myna, links the vell checkout's terminal and Zed themes, installs
 # the VSCodium extensions and sets the icon theme and GTK text rendering. Run it from any terminal, then again inside
 # Umbriel or Hyprland, where it also applies Noctalia's templates.
 
 set -l dots ~/.config/dotfiles
-set -l tyrian ~/Projects/tyrian-night
+set -l vell ~/Projects/vell
 
 # Packages, system configuration and user services
 ~/.local/bin/dotfiles-packages install; or exit 1
@@ -36,8 +36,8 @@ if not string match -q $myna_sha256 (cat $myna_dir/.release-sha256 2>/dev/null)
     fc-cache $myna_dir
 end
 
-if not test -d $tyrian/.git
-    git clone https://github.com/renbkna/tyrian-night.git $tyrian; or exit 1
+if not test -d $vell/.git
+    git clone https://github.com/renbkna/vell.git $vell; or exit 1
 end
 
 # The terminal and Zed themes are linked, so `git pull` in the checkout updates them; VSCodium's
@@ -51,48 +51,48 @@ function link_as --argument-names source target
     mkdir -p (path dirname $target); and ln -sfn $source $target
 end
 
-for theme in $tyrian/terminal/ghostty/themes/*
+for theme in $vell/terminal/ghostty/themes/*
     link_as $theme ~/.config/ghostty/themes/(path basename $theme); or exit 1
 end
 
 # The Ghostty theme names the variant; fish, Starship and fastfetch follow it. Rerun after
 # changing it.
-set -l variant (string match -rg '^theme\s*=\s*(tyrian-[a-z0-9-]+)\s*$' <~/.config/ghostty/config.ghostty)
+set -l variant (string match -rg '^theme\s*=\s*(vell-[a-z0-9-]+)\s*$' <~/.config/ghostty/config.ghostty)
 if test (count $variant) -ne 1
-    echo "dotfiles-bootstrap: config.ghostty needs one 'theme = tyrian-<variant>' line" >&2
+    echo "dotfiles-bootstrap: config.ghostty needs one 'theme = vell-<variant>' line" >&2
     exit 1
 end
-if not test -f $tyrian/terminal/fish/conf.d/$variant.fish
-    echo "dotfiles-bootstrap: tyrian-night has no variant '$variant'" >&2
+if not test -f $vell/terminal/fish/conf.d/$variant.fish
+    echo "dotfiles-bootstrap: vell has no variant '$variant'" >&2
     exit 1
 end
-link_as $tyrian/terminal/fish/conf.d/$variant.fish ~/.config/fish/conf.d/tyrian-night.fish; or exit 1
-link_as $tyrian/terminal/fish/functions/fish_greeting.fish ~/.config/fish/functions/fish_greeting.fish; or exit 1
-link_as $tyrian/terminal/starship/$variant.toml ~/.config/starship.toml; or exit 1
-link_as $tyrian/terminal/atuin/themes/$variant.toml ~/.config/atuin/themes/$variant.toml; or exit 1
-link_as $tyrian/terminal/eza/themes/$variant.yml ~/.config/eza/theme.yml; or exit 1
+link_as $vell/terminal/fish/conf.d/$variant.fish ~/.config/fish/conf.d/vell.fish; or exit 1
+link_as $vell/terminal/fish/functions/fish_greeting.fish ~/.config/fish/functions/fish_greeting.fish; or exit 1
+link_as $vell/terminal/starship/$variant.toml ~/.config/starship.toml; or exit 1
+link_as $vell/terminal/atuin/themes/$variant.toml ~/.config/atuin/themes/$variant.toml; or exit 1
+link_as $vell/terminal/eza/themes/$variant.yml ~/.config/eza/theme.yml; or exit 1
 # Atuin picks its theme by the name in its own config, which must be the variant linked above.
 if not string match -rq '^name\s*=\s*"'$variant'"\s*$' <~/.config/atuin/config.toml
     echo "dotfiles-bootstrap: atuin config.toml needs [theme] name = \"$variant\"" >&2
     exit 1
 end
 
-# Zed installs the listed registry extensions itself (auto_install_extensions); Tyrian Night is a
+# Zed installs the listed registry extensions itself (auto_install_extensions); vell is a
 # dev extension from the checkout.
-link_as $tyrian/apps/zed ~/.local/share/zed/extensions/installed/tyrian-night-theme; or exit 1
+link_as $vell/apps/zed ~/.local/share/zed/extensions/installed/tyrian-night-theme; or exit 1
 
-# VSCodium: Open VSX extensions from the list, Tyrian Night built from the checkout whenever the
+# VSCodium: Open VSX extensions from the list, vell built from the checkout whenever the
 # installed version differs from it.
 set -l installed (codium --list-extensions --show-versions)
 set -l extensions (dotfiles_list $dots/vscodium-extensions.txt); or exit 1
 for extension in $extensions
     string match -q "$extension@*" $installed; or codium --install-extension $extension; or exit 1
 end
-set -l tyrian_version (jq -r .version $tyrian/apps/vscode/package.json)
-if not contains renbkna.tyrian-night@$tyrian_version $installed
-    bun install --cwd $tyrian --frozen-lockfile; or exit 1
-    bun run --cwd $tyrian package:vscode; or exit 1
-    codium --install-extension $tyrian/dist/tyrian-night.vsix --force; or exit 1
+set -l vell_version (jq -r .version $vell/apps/vscode/package.json)
+if not contains renbkna.tyrian-night@$vell_version $installed
+    bun install --cwd $vell --frozen-lockfile; or exit 1
+    bun run --cwd $vell package:vscode; or exit 1
+    codium --install-extension $vell/dist/vell.vsix --force; or exit 1
 end
 
 # qt6ct.conf names the icon theme (papirus-noctalia-folders builds it under that name). GTK reads
