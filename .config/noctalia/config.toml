@@ -9,7 +9,7 @@ background_opacity = 0.0
 border = "outline_variant"
 border_width = 0.0
 capsule = true
-# Glass pills like Ghostty: the palette's surface colour at 80% with a hairline edge, blurred by
+# Glass pills: the palette's surface colour at 80% with a hairline edge, blurred by
 # the compositor. It follows the theme, so text stays readable over bright content and in light mode.
 capsule_border = "outline_variant"
 capsule_border_width = 1.0
@@ -21,7 +21,7 @@ compositor_blur = false
 concave_edge_corners = false
 enabled = true
 end = [ "group:apps", "group:machine", "group:system", "group:controls" ]
-font_scale = 0.95
+font_scale = 1.0
 font_weight = 400
 hover_highlight = true
 layer = "top"
@@ -157,7 +157,7 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
     box_height = 200.0
     box_width = 480.0
     cx = 336.0
-    cy = 996.0
+    cy = 1064.0
     output = "AOC Q27G3XMN"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -173,10 +173,10 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
         shadow = true
 
     [desktop_widgets.widget.clock_date]
-    box_height = 48.0
+    box_height = 36.0
     box_width = 480.0
     cx = 336.0
-    cy = 1089.0
+    cy = 968.0
     output = "AOC Q27G3XMN"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -192,10 +192,10 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
         shadow = true
 
     [desktop_widgets.widget.media_1]
-    box_height = 192.0
+    box_height = 176.0
     box_width = 480.0
     cx = 336.0
-    cy = 1232.0
+    cy = 1240.0
     output = "AOC Q27G3XMN"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -205,10 +205,10 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
         [desktop_widgets.widget.media_1.settings]
         album_art_background = true
         audio_visualizer = true
-        background_color = "surface"
+        background_color = "surface_container"
         background_opacity = 0.8
         background_radius = 24
-        color = "on_surface_variant"
+        color = "on_surface"
         # Always shown, so the clock and date above it keep their place when nothing plays.
         hide_when_no_media = false
 
@@ -219,7 +219,7 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
     box_height = 200.0
     box_width = 480.0
     cx = 336.0
-    cy = 923.0
+    cy = 960.0
     output = "Chimei Innolux Corporation 0x1540"
     placement_height = 1152.0
     placement_width = 2048.0
@@ -235,10 +235,10 @@ widget_order = [ "mem_a", "cap_a", "note_1", "clock_time", "clock_date", "media_
         shadow = true
 
     [desktop_widgets.widget.clock_date_laptop]
-    box_height = 48.0
+    box_height = 36.0
     box_width = 480.0
     cx = 336.0
-    cy = 1016.0
+    cy = 864.0
     output = "Chimei Innolux Corporation 0x1540"
     placement_height = 1152.0
     placement_width = 2048.0
@@ -299,11 +299,11 @@ temperature_night = 3900
 [notification]
 background_opacity = 0.8
 follow_focused_output = true
-offset_x = 8
+offset_x = 20
 show_progress_bar = true
 
 [osd]
-# Same glass as Ghostty (80% opaque, blurred by the compositor) and the notifications.
+# Match the bar and notifications at 80% opacity.
 background_opacity = 0.8
 follow_focused_output = true
 
@@ -327,7 +327,7 @@ umbriel_overview_type_to_launch_enabled = true
     app_grid = true
 
     [shell.panel]
-    # soft measures about 85% opaque, closest to Ghostty's 80%; glass is about 57%.
+    # soft measures about 85% opaque, between the bar and Ghostty; glass is about 57%.
     transparency_mode = "soft"
     # The bar is transparent, and attached panels take the bar's background, so these
     # float to get their own glass background and blur instead.

@@ -69,6 +69,15 @@ end
 link_as $vell/terminal/fish/conf.d/$variant.fish ~/.config/fish/conf.d/vell.fish; or exit 1
 link_as $vell/terminal/fish/functions/fish_greeting.fish ~/.config/fish/functions/fish_greeting.fish; or exit 1
 link_as $vell/terminal/starship/$variant.toml ~/.config/starship.toml; or exit 1
+# Fish uses Vell's modules and palette with a plain margin and the focus colour
+# for branches. Rerun bootstrap after updating Vell to refresh this generated copy.
+set -l prompt_config ~/.config/fish/vell-starship.toml
+set -l prompt_tmp (mktemp "$prompt_config.XXXXXX"); or exit 1
+sed -e 's/\[▎\](fg:accent)/\\\\u0020\\\\u0020/' \
+    -e 's/\[▎\](fg:surface)/\\\\u0020/' \
+    -e '/^\[git_branch\]$/,/^\[/s/fg:command/fg:focus/' \
+    ~/.config/starship.toml >$prompt_tmp; or exit 1
+mv -T $prompt_tmp $prompt_config; or exit 1
 link_as $vell/terminal/atuin/themes/$variant.toml ~/.config/atuin/themes/$variant.toml; or exit 1
 link_as $vell/terminal/eza/themes/$variant.yml ~/.config/eza/theme.yml; or exit 1
 # Atuin picks its theme by the name in its own config, which must be the variant linked above.
